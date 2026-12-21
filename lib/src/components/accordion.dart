@@ -212,6 +212,8 @@ class ShadAccordionItem<T> extends StatefulWidget {
     required this.value,
     required this.title,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.separator,
     this.icon,
     this.iconData,
@@ -230,6 +232,12 @@ class ShadAccordionItem<T> extends StatefulWidget {
   /// Used to track its expansion state in the [ShadAccordionState].
   /// {@endtemplate}
   final T value;
+
+  /// An optional identifier for this item's trigger semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the title and icon semantics.
+  final String? semanticLabel;
 
   /// {@template ShadAccordionItem.title}
   /// The title widget of the item, typically a [Text] widget, displayed in the
@@ -374,6 +382,8 @@ class _ShadAccordionItemState<T> extends State<ShadAccordionItem<T>>
       const SingleActivator(LogicalKeyboardKey.space),
     ];
 
+    final hasSemanticMetadata =
+        widget.identifier != null || widget.semanticLabel != null;
     return ValueListenableBuilder(
       valueListenable: inherited.effectiveController,
       builder: (context, value, child) {
@@ -474,56 +484,68 @@ class _ShadAccordionItemState<T> extends State<ShadAccordionItem<T>>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ShadGestureDetector(
-                  cursor: SystemMouseCursors.click,
-                  onHoverChange: (value) => hovered.value = value,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () =>
-                      inherited.effectiveController.toggle(widget.value),
-                  child: Padding(
-                    padding: effectivePadding,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: CallbackShortcuts(
-                            bindings: {
-                              for (final trigger in keyboardTriggers)
-                                trigger: () {
-                                  inherited.effectiveController.toggle(
-                                    widget.value,
-                                  );
-                                },
-                            },
-                            child: ShadFocusable(
-                              focusNode: focusNode,
-                              builder: (context, focused, child) {
-                                return ValueListenableBuilder(
-                                  valueListenable: hovered,
-                                  builder: (context, hovered, child) {
-                                    return DefaultTextStyle(
-                                      style: effectiveTitleStyle.copyWith(
-                                        decoration:
-                                            hovered &&
-                                                effectiveUnderlineTitleOnHover
-                                            ? TextDecoration.underline
-                                            : null,
-                                      ),
-                                      child: child!,
+                Semantics(
+                  container: hasSemanticMetadata,
+                  identifier: widget.identifier,
+                  label: widget.semanticLabel,
+                  button: hasSemanticMetadata ? true : null,
+                  expanded: hasSemanticMetadata ? expanded : null,
+                  child: ShadGestureDetector(
+                    cursor: SystemMouseCursors.click,
+                    onHoverChange: (value) => hovered.value = value,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        inherited.effectiveController.toggle(widget.value),
+                    child: Padding(
+                      padding: effectivePadding,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: CallbackShortcuts(
+                              bindings: {
+                                for (final trigger in keyboardTriggers)
+                                  trigger: () {
+                                    inherited.effectiveController.toggle(
+                                      widget.value,
                                     );
                                   },
-                                  child: widget.title,
-                                );
                               },
+                              child: ShadFocusable(
+                                focusNode: focusNode,
+                                builder: (context, focused, child) {
+                                  return ValueListenableBuilder(
+                                    valueListenable: hovered,
+                                    builder: (context, hovered, child) {
+                                      return DefaultTextStyle(
+                                        style: effectiveTitleStyle.copyWith(
+                                          decoration:
+                                              hovered &&
+                                                  effectiveUnderlineTitleOnHover
+                                              ? TextDecoration.underline
+                                              : null,
+                                        ),
+                                        child: child!,
+                                      );
+                                    },
+                                    child: widget.semanticLabel == null
+                                        ? widget.title
+                                        : ExcludeSemantics(child: widget.title),
+                                  );
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                        ShadAnimate(
-                          target: expanded ? 1 : 0,
-                          effects: effectiveIconEffects,
-                          child: effectiveIcon,
-                        ),
-                      ],
+                          ShadAnimate(
+                            target: expanded ? 1 : 0,
+                            effects: effectiveIconEffects,
+                            child: ExcludeSemantics(
+                              excluding: widget.semanticLabel != null,
+                              child: effectiveIcon,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

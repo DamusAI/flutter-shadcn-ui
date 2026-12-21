@@ -41,6 +41,9 @@ class ShadButton extends StatefulWidget {
   /// Creates a primary variant button widget.
   const ShadButton({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.child,
     this.leading,
     this.trailing,
@@ -98,6 +101,9 @@ class ShadButton extends StatefulWidget {
   const ShadButton.raw({
     super.key,
     required this.variant,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.size,
     this.child,
     this.leading,
@@ -154,6 +160,9 @@ class ShadButton extends StatefulWidget {
   /// error actions.
   const ShadButton.destructive({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.child,
     this.leading,
     this.trailing,
@@ -210,6 +219,9 @@ class ShadButton extends StatefulWidget {
   /// appearance.
   const ShadButton.outline({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.child,
     this.leading,
     this.trailing,
@@ -266,6 +278,9 @@ class ShadButton extends StatefulWidget {
   /// actions.
   const ShadButton.secondary({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.child,
     this.leading,
     this.trailing,
@@ -321,6 +336,9 @@ class ShadButton extends StatefulWidget {
   /// Creates a ghost variant button widget, typically with minimal styling.
   const ShadButton.ghost({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.child,
     this.leading,
     this.trailing,
@@ -377,6 +395,9 @@ class ShadButton extends StatefulWidget {
   const ShadButton.link({
     super.key,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
     this.onPressed,
     this.size,
     this.cursor,
@@ -589,6 +610,15 @@ class ShadButton extends StatefulWidget {
   /// If false, the button is disabled, visually dimmed, and non-responsive.
   /// {@endtemplate}
   final bool enabled;
+
+  /// An optional identifier for the button's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the visual content's semantics.
+  final String? semanticLabel;
+
+  /// An optional accessible value for the button.
+  final String? semanticValue;
 
   /// {@template ShadButton.statesController}
   /// The controller for managing button states (e.g., hovered, pressed,
@@ -1066,6 +1096,9 @@ class _ShadButtonState extends State<ShadButton> {
               textAlign: TextAlign.center,
               child: Semantics(
                 container: true,
+                identifier: widget.identifier,
+                label: widget.semanticLabel,
+                value: widget.semanticValue,
                 button: true,
                 focusable: enabled,
                 enabled: enabled,
@@ -1143,16 +1176,21 @@ class _ShadButtonState extends State<ShadButton> {
                             ),
                             child: Padding(
                               padding: padding(theme),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: effectiveCrossAxisAlignment,
-                                mainAxisAlignment: effectiveMainAxisAlignment,
-                                textDirection: effectiveTextDirection,
-                                children: [
-                                  if (widget.leading != null) widget.leading!,
-                                  if (widget.child != null) child!,
-                                  if (widget.trailing != null) widget.trailing!,
-                                ].separatedBy(SizedBox(width: effectiveGap)),
+                              child: ExcludeSemantics(
+                                excluding: widget.semanticLabel != null,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      effectiveCrossAxisAlignment,
+                                  mainAxisAlignment: effectiveMainAxisAlignment,
+                                  textDirection: effectiveTextDirection,
+                                  children: [
+                                    if (widget.leading != null) widget.leading!,
+                                    if (widget.child != null) child!,
+                                    if (widget.trailing != null)
+                                      widget.trailing!,
+                                  ].separatedBy(SizedBox(width: effectiveGap)),
+                                ),
                               ),
                             ),
                           ),

@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
@@ -15,7 +17,175 @@ void main() {
     );
   }
 
+  SemanticsFinder findButtonSemantics(String identifier) =>
+      find.semantics.byPredicate(
+        (node) => node.identifier == identifier,
+        describeMatch: (_) => 'button $identifier',
+      );
+
   group('ShadButton', () {
+    testWidgets('all constructors forward metadata to the live button node', (
+      tester,
+    ) async {
+      var presses = 0;
+      void press() => presses++;
+      const child = Text('Visible caption');
+      const constructors =
+          <
+            String,
+            ShadButton Function({
+              required String identifier,
+              required String semanticLabel,
+              required String semanticValue,
+              required VoidCallback onPressed,
+              required Widget child,
+            })
+          >{
+            'primary': ShadButton.new,
+            'destructive': ShadButton.destructive,
+            'outline': ShadButton.outline,
+            'secondary': ShadButton.secondary,
+            'ghost': ShadButton.ghost,
+            'link': ShadButton.link,
+          };
+      await tester.pumpWidget(
+        createTestWidget(
+          Column(
+            children: [
+              for (final entry in constructors.entries)
+                entry.value(
+                  identifier: entry.key,
+                  semanticLabel: 'Save',
+                  semanticValue: 'Ready',
+                  onPressed: press,
+                  child: child,
+                ),
+              ShadButton.raw(
+                variant: ShadButtonVariant.primary,
+                identifier: 'raw',
+                semanticLabel: 'Save',
+                semanticValue: 'Ready',
+                onPressed: press,
+                child: child,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      for (final (index, identifier) in [...constructors.keys, 'raw'].indexed) {
+        final button = findButtonSemantics(identifier);
+        final node = button.evaluate().single;
+        expect(node.label, 'Save');
+        expect(node.value, 'Ready');
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+        expect(node.flagsCollection.isToggled.toBoolOrNull(), isNull);
+        expect(
+          find.semantics
+              .descendant(
+                of: button,
+                matching: find.semantics.byAction(SemanticsAction.tap),
+                matchRoot: true,
+              )
+              .evaluate(),
+          hasLength(1),
+        );
+        final receiver = find.bySemanticsIdentifier(identifier);
+        expect(node.rect.size, tester.getSize(receiver));
+        await tester.tap(receiver);
+        expect(presses, index + 1);
+      }
+    });
+
+    testWidgets('button semantics update without enabling disabled callbacks', (
+      tester,
+    ) async {
+      var activePresses = 0;
+      var disabledPresses = 0;
+      var tapsWithoutPressCallback = 0;
+      var enabled = true;
+
+      Future<void> pumpButtons() async {
+        await tester.pumpWidget(
+          createTestWidget(
+            Column(
+              children: [
+                ShadButton(
+                  identifier: 'active',
+                  semanticLabel: activePresses == 0 ? 'Save' : 'Save again',
+                  semanticValue: '$activePresses',
+                  enabled: enabled,
+                  onPressed: () => activePresses++,
+                  child: const Text('Save draft'),
+                ),
+                ShadButton(
+                  identifier: 'disabled',
+                  semanticLabel: 'Submit',
+                  semanticValue: '$disabledPresses',
+                  enabled: false,
+                  onPressed: () => disabledPresses++,
+                  child: const Text('Submit draft'),
+                ),
+                ShadButton(
+                  identifier: 'no-callback',
+                  onTapUp: (_) => tapsWithoutPressCallback++,
+                  child: const Text('View'),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
+      void checkButton(
+        String identifier,
+        String label,
+        String value, {
+        required bool enabled,
+      }) {
+        final button = findButtonSemantics(identifier);
+        final node = button.evaluate().single;
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+        expect(
+          find.semantics
+              .descendant(
+                of: button,
+                matching: find.semantics.byAction(SemanticsAction.tap),
+                matchRoot: true,
+              )
+              .evaluate(),
+          hasLength(enabled ? 1 : 0),
+        );
+        expect(node.label, label);
+        expect(node.value, value);
+      }
+
+      await pumpButtons();
+      checkButton('active', 'Save', '0', enabled: true);
+      checkButton('disabled', 'Submit', '0', enabled: false);
+      // A low-level tap action can exist without an onPressed callback.
+      expect(find.semantics.byLabel('View').evaluate(), hasLength(1));
+
+      final active = find.bySemanticsIdentifier('active');
+      await tester.tap(active);
+      await tester.tap(find.bySemanticsIdentifier('disabled'));
+      await tester.tap(find.bySemanticsIdentifier('no-callback'));
+      await pumpButtons();
+      expect(activePresses, 1);
+      expect(disabledPresses, 0);
+      expect(tapsWithoutPressCallback, 1);
+      checkButton('active', 'Save again', '1', enabled: true);
+      checkButton('disabled', 'Submit', '0', enabled: false);
+
+      enabled = false;
+      await pumpButtons();
+      await tester.tap(active);
+      expect(activePresses, 1);
+      checkButton('active', 'Save again', '1', enabled: false);
+    });
+
     testWidgets('renders primary variant correctly', (
       WidgetTester tester,
     ) async {
@@ -349,6 +519,17 @@ void main() {
           ),
         ),
       );
+
+      final buttonNode = find.semantics
+          .byPredicate((node) => node.flagsCollection.isButton)
+          .evaluate()
+          .single;
+      expect(buttonNode.identifier, isEmpty);
+      expect(
+        find.semantics.byAction(SemanticsAction.tap).evaluate(),
+        hasLength(1),
+      );
+      expect(find.semantics.byLabel('Press Me').evaluate(), hasLength(1));
 
       // Tap the button
       await tester.tap(find.text('Press Me'));

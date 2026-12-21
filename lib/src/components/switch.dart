@@ -20,6 +20,8 @@ class ShadSwitch extends StatefulWidget {
   const ShadSwitch({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.enabled = true,
     this.onChanged,
     this.focusNode,
@@ -43,6 +45,13 @@ class ShadSwitch extends StatefulWidget {
   /// Represents the current state of the switch.
   /// {@endtemplate}
   final bool value;
+
+  /// An optional identifier for the switch's semantics node.
+  final String? identifier;
+
+  /// An accessible label that replaces the visual [label] and [sublabel]
+  /// in the semantics tree.
+  final String? semanticLabel;
 
   /// {@template ShadSwitch.enabled}
   /// Whether the switch is enabled and can be interacted with.
@@ -264,8 +273,11 @@ class _ShadSwitchState extends State<ShadSwitch>
       const SingleActivator(LogicalKeyboardKey.space),
     ];
 
+    final hasSemanticMetadata =
+        widget.identifier != null || widget.semanticLabel != null;
     final switchWidget = Semantics(
-      toggled: widget.value,
+      // Keep the original track semantics when no metadata is supplied.
+      toggled: hasSemanticMetadata ? null : widget.value,
       child: ShadDisabled(
         showForbiddenCursor: true,
         disabled: !widget.enabled,
@@ -325,11 +337,15 @@ class _ShadSwitchState extends State<ShadSwitch>
       ),
     );
 
-    return ShadDisabled(
+    final control = ShadDisabled(
       showForbiddenCursor: true,
       disabled: !widget.enabled,
       disabledOpacity: 1,
       child: GestureDetector(
+        // Include the gap between the track and label in the identified target.
+        behavior: widget.identifier != null && widget.onChanged != null
+            ? HitTestBehavior.opaque
+            : null,
         onTap: widget.onChanged == null ? null : onTap,
         child: Row(
           textDirection: direction,
@@ -340,38 +356,51 @@ class _ShadSwitchState extends State<ShadSwitch>
               Flexible(
                 child: Padding(
                   padding: effectivePadding,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        child: DefaultTextStyle(
-                          style: theme.textTheme.muted.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: theme.colorScheme.foreground,
-                          ),
-                          child: widget.label!,
-                        ),
-                      ),
-                      if (widget.sublabel != null)
+                  child: ExcludeSemantics(
+                    excluding: widget.semanticLabel != null,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
                         MouseRegion(
                           cursor: SystemMouseCursors.click,
                           child: DefaultTextStyle(
-                            style: theme.textTheme.muted.fallback(
-                              color: theme.colorScheme.mutedForeground,
+                            style: theme.textTheme.muted.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: theme.colorScheme.foreground,
                             ),
-                            child: widget.sublabel!,
+                            child: widget.label!,
                           ),
                         ),
-                    ],
+                        if (widget.sublabel != null)
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: DefaultTextStyle(
+                              style: theme.textTheme.muted.fallback(
+                                color: theme.colorScheme.mutedForeground,
+                              ),
+                              child: widget.sublabel!,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
           ],
         ),
       ),
+    );
+
+    if (!hasSemanticMetadata) return control;
+    return Semantics(
+      container: true,
+      identifier: widget.identifier,
+      label: widget.semanticLabel,
+      toggled: widget.value,
+      enabled: widget.enabled,
+      child: control,
     );
   }
 }
