@@ -49,6 +49,8 @@ class ShadContextMenuRegion extends StatefulWidget {
     this.supportedDevices,
     this.longPressEnabled,
     this.tapEnabled,
+    this.identifier,
+    this.semanticLabel,
     this.hitTestBehavior = HitTestBehavior.opaque,
     this.popoverReverseDuration,
   });
@@ -121,6 +123,12 @@ class ShadContextMenuRegion extends StatefulWidget {
   /// {@endtemplate}
   final bool? tapEnabled;
 
+  /// An optional identifier for the gesture region's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label for the gesture region.
+  final String? semanticLabel;
+
   @override
   State<ShadContextMenuRegion> createState() => _ShadContextMenuRegionState();
 }
@@ -183,6 +191,44 @@ class _ShadContextMenuRegionState extends State<ShadContextMenuRegion> {
 
     final isWindows = defaultTargetPlatform == TargetPlatform.windows;
 
+    final detector = ShadGestureDetector(
+      behavior: widget.hitTestBehavior,
+      supportedDevices: widget.supportedDevices,
+      onTapDown: (d) {
+        if (effectiveTapEnabled) {
+          if (controller.isOpen) {
+            hide();
+          } else {
+            show(d.globalPosition);
+          }
+        } else {
+          hide();
+        }
+      },
+      onSecondaryTapDown: (d) async {
+        if (kIsWeb && !isContextMenuAlreadyDisabled) {
+          await BrowserContextMenu.disableContextMenu();
+        }
+        if (!isWindows) show(d.globalPosition);
+      },
+      onSecondaryTapUp: (d) async {
+        if (isWindows) {
+          show(d.globalPosition);
+          await Future<void>.delayed(Duration.zero);
+        }
+        if (kIsWeb && !isContextMenuAlreadyDisabled) {
+          await BrowserContextMenu.enableContextMenu();
+        }
+      },
+      onLongPressStart: effectiveLongPressEnabled
+          ? (d) {
+              offset = d.globalPosition;
+            }
+          : null,
+      onLongPress: effectiveLongPressEnabled ? onLongPress : null,
+      child: widget.child,
+    );
+
     return ShadContextMenu(
       anchor: offset == null ? null : ShadGlobalAnchor(offset!),
       controller: controller,
@@ -196,43 +242,15 @@ class _ShadContextMenuRegionState extends State<ShadContextMenuRegion> {
       decoration: widget.decoration,
       filter: widget.filter,
       popoverReverseDuration: widget.popoverReverseDuration,
-      child: ShadGestureDetector(
-        behavior: widget.hitTestBehavior,
-        supportedDevices: widget.supportedDevices,
-        onTapDown: (d) {
-          if (effectiveTapEnabled) {
-            if (controller.isOpen) {
-              hide();
-            } else {
-              show(d.globalPosition);
-            }
-          } else {
-            hide();
-          }
-        },
-        onSecondaryTapDown: (d) async {
-          if (kIsWeb && !isContextMenuAlreadyDisabled) {
-            await BrowserContextMenu.disableContextMenu();
-          }
-          if (!isWindows) show(d.globalPosition);
-        },
-        onSecondaryTapUp: (d) async {
-          if (isWindows) {
-            show(d.globalPosition);
-            await Future<void>.delayed(Duration.zero);
-          }
-          if (kIsWeb && !isContextMenuAlreadyDisabled) {
-            await BrowserContextMenu.enableContextMenu();
-          }
-        },
-        onLongPressStart: effectiveLongPressEnabled
-            ? (d) {
-                offset = d.globalPosition;
-              }
-            : null,
-        onLongPress: effectiveLongPressEnabled ? onLongPress : null,
-        child: widget.child,
-      ),
+      child: widget.identifier == null && widget.semanticLabel == null
+          ? detector
+          : Semantics(
+              container: true,
+              explicitChildNodes: true,
+              identifier: widget.identifier,
+              label: widget.semanticLabel,
+              child: detector,
+            ),
     );
   }
 }
@@ -554,6 +572,8 @@ class ShadContextMenuItem extends StatefulWidget {
     required this.child,
     this.items = const [],
     this.enabled = true,
+    this.identifier,
+    this.semanticLabel,
     this.leading,
     this.trailing,
     this.leadingPadding,
@@ -582,6 +602,8 @@ class ShadContextMenuItem extends StatefulWidget {
     required this.child,
     this.items = const [],
     this.enabled = true,
+    this.identifier,
+    this.semanticLabel,
     this.leading,
     this.trailing,
     this.leadingPadding,
@@ -609,6 +631,8 @@ class ShadContextMenuItem extends StatefulWidget {
     required this.child,
     this.items = const [],
     this.enabled = true,
+    this.identifier,
+    this.semanticLabel,
     this.leading,
     this.trailing,
     this.leadingPadding,
@@ -646,6 +670,12 @@ class ShadContextMenuItem extends StatefulWidget {
   /// Whether the context menu item is enabled, defaults to true.
   /// {@endtemplate}
   final bool enabled;
+
+  /// An optional identifier for the item's button semantics node.
+  final String? identifier;
+
+  /// An optional accessible label for the item's button.
+  final String? semanticLabel;
 
   /// {@template ShadContextMenuItem.leading}
   /// The leading widget of the context menu item.
@@ -907,6 +937,8 @@ class _ShadContextMenuItemState extends State<ShadContextMenuItem> {
             child: ShadButton.raw(
               height: effectiveHeight,
               enabled: widget.enabled,
+              identifier: widget.identifier,
+              semanticLabel: widget.semanticLabel,
               variant: effectiveButtonVariant,
               decoration: effectiveDecoration,
               width: double.infinity,

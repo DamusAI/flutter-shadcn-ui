@@ -59,6 +59,8 @@ class ShadSlider extends StatefulWidget {
   /// slider's starting value.
   const ShadSlider({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.initialValue,
     this.onChanged,
     this.enabled = true,
@@ -89,6 +91,12 @@ class ShadSlider extends StatefulWidget {
          (initialValue != null) ^ (controller != null),
          'Either initialValue or controller must be specified',
        );
+
+  /// An optional identifier for the slider's semantics node.
+  final String? identifier;
+
+  /// An accessible name for the slider, separate from the visual [label].
+  final String? semanticLabel;
 
   /// {@template ShadSlider.initialValue}
   /// The initial value of the slider.
@@ -473,6 +481,9 @@ class _ShadSliderState extends State<ShadSlider> {
     // Calculate total additional space needed when focused
     const focusRingTotalSpace = (focusRingBorderWidth + focusRingPadding) * 2;
 
+    final hasSemanticMetadata =
+        widget.identifier != null || widget.semanticLabel != null;
+
     return ShadFocusable(
       canRequestFocus: widget.enabled,
       focusNode: focusNode,
@@ -485,7 +496,11 @@ class _ShadSliderState extends State<ShadSlider> {
         return ValueListenableBuilder(
           valueListenable: controller,
           builder: (context, value, child) {
-            return LayoutBuilder(
+            String semanticValue() =>
+                widget.semanticFormatterCallback?.call(value) ??
+                value.toString();
+
+            final control = LayoutBuilder(
               builder: (context, constraints) {
                 assert(
                   constraints.hasBoundedWidth,
@@ -633,10 +648,9 @@ class _ShadSliderState extends State<ShadSlider> {
                               2 -
                           (focused ? focusRingTotalSpace / 2 : 0),
                       child: Semantics(
-                        slider: true,
-                        value:
-                            widget.semanticFormatterCallback?.call(value) ??
-                            value.toString(),
+                        // Keep the legacy thumb semantics without metadata.
+                        slider: hasSemanticMetadata ? null : true,
+                        value: hasSemanticMetadata ? null : semanticValue(),
                         child: SizedBox(
                           width:
                               effectiveThumbRadius * 2 +
@@ -727,6 +741,16 @@ class _ShadSliderState extends State<ShadSlider> {
                   ],
                 );
               },
+            );
+            if (!hasSemanticMetadata) return control;
+            return Semantics(
+              container: true,
+              identifier: widget.identifier,
+              label: widget.semanticLabel,
+              value: semanticValue(),
+              enabled: widget.enabled,
+              slider: true,
+              child: control,
             );
           },
         );
