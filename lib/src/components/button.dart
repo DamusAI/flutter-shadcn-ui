@@ -95,7 +95,11 @@ class ShadButton extends StatefulWidget {
     this.expands,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.primary;
+  }) : variant = ShadButtonVariant.primary,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// Creates a button widget with a specified [variant], allowing full control
   /// over configuration.
@@ -106,6 +110,10 @@ class ShadButton extends StatefulWidget {
     this.semanticLabel,
     this.semanticValue,
     this.semanticSelected,
+    this.semanticExpanded,
+    this.semanticToggled,
+    this.semanticChecked,
+    this.semanticInMutuallyExclusiveGroup,
     this.size,
     this.child,
     this.leading,
@@ -216,7 +224,11 @@ class ShadButton extends StatefulWidget {
     this.expands,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.destructive;
+  }) : variant = ShadButtonVariant.destructive,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// Creates an outline variant button widget, typically with a bordered
   /// appearance.
@@ -276,7 +288,11 @@ class ShadButton extends StatefulWidget {
     this.expands,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.outline;
+  }) : variant = ShadButtonVariant.outline,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// Creates a secondary variant button widget, typically for less prominent
   /// actions.
@@ -336,7 +352,11 @@ class ShadButton extends StatefulWidget {
     this.expands,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.secondary;
+  }) : variant = ShadButtonVariant.secondary,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// Creates a ghost variant button widget, typically with minimal styling.
   const ShadButton.ghost({
@@ -395,7 +415,11 @@ class ShadButton extends StatefulWidget {
     this.expands,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.ghost;
+  }) : variant = ShadButtonVariant.ghost,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// Creates a link variant button widget, styled like a hyperlink.
   const ShadButton.link({
@@ -454,7 +478,11 @@ class ShadButton extends StatefulWidget {
     this.trailing,
     this.textStyle,
     this.canRequestFocus,
-  }) : variant = ShadButtonVariant.link;
+  }) : variant = ShadButtonVariant.link,
+       semanticExpanded = null,
+       semanticToggled = null,
+       semanticChecked = null,
+       semanticInMutuallyExclusiveGroup = null;
 
   /// {@template ShadButton.onPressed}
   /// The callback invoked when the button is tapped.
@@ -629,6 +657,18 @@ class ShadButton extends StatefulWidget {
 
   /// The selection state, or null when selection does not apply.
   final bool? semanticSelected;
+
+  /// The expansion state, or null when expansion does not apply.
+  final bool? semanticExpanded;
+
+  /// The toggled state, or null when the button is not a toggle.
+  final bool? semanticToggled;
+
+  /// The checked state, or null when the button is not checkable.
+  final bool? semanticChecked;
+
+  /// Whether this checkable button is part of a mutually exclusive group.
+  final bool? semanticInMutuallyExclusiveGroup;
 
   /// {@template ShadButton.statesController}
   /// The controller for managing button states (e.g., hovered, pressed,
@@ -1110,6 +1150,11 @@ class _ShadButtonState extends State<ShadButton> {
                 label: widget.semanticLabel,
                 value: widget.semanticValue,
                 selected: widget.semanticSelected,
+                expanded: widget.semanticExpanded,
+                toggled: widget.semanticToggled,
+                checked: widget.semanticChecked,
+                inMutuallyExclusiveGroup:
+                    widget.semanticInMutuallyExclusiveGroup,
                 button: true,
                 focusable: enabled,
                 enabled: enabled,

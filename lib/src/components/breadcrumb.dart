@@ -158,10 +158,37 @@ class ShadBreadcrumbLink extends StatefulWidget {
     this.hoverColor,
     this.textStyle,
     this.onHoverChange,
-  });
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
+  }) : _semanticExpanded = null;
+
+  const ShadBreadcrumbLink._dropdown({
+    required this.child,
+    required this.onPressed,
+    required this.normalColor,
+    required this.onHoverChange,
+    required this.identifier,
+    required this.semanticLabel,
+    required this.semanticValue,
+    required bool? semanticExpanded,
+  }) : _semanticExpanded = semanticExpanded,
+       hoverColor = null,
+       textStyle = null;
 
   /// The widget to display as the link content.
   final Widget child;
+
+  /// An optional identifier for the link's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the visual content's semantics.
+  final String? semanticLabel;
+
+  /// An optional accessible value for the link.
+  final String? semanticValue;
+
+  final bool? _semanticExpanded;
 
   /// Called when the breadcrumb link is tapped.
   final VoidCallback? onPressed;
@@ -221,6 +248,10 @@ class _ShadBreadcrumbLinkState extends State<ShadBreadcrumbLink> {
 
     return ShadButton.raw(
       variant: ShadButtonVariant.link,
+      identifier: widget.identifier,
+      semanticLabel: widget.semanticLabel,
+      semanticValue: widget.semanticValue,
+      semanticExpanded: widget._semanticExpanded,
       onHoverChange:
           widget.onHoverChange ??
           (isHovered) => setState(() => this.isHovered = isHovered),
@@ -337,10 +368,22 @@ class ShadBreadcrumbDropdown extends StatefulWidget {
     this.normalTextColor,
     this.hoverTextColor,
     this.showDropdownArrow,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
   });
 
   /// The widget that triggers the dropdown.
   final Widget child;
+
+  /// An optional identifier for the dropdown trigger's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label for the dropdown trigger.
+  final String? semanticLabel;
+
+  /// An optional accessible value for the dropdown trigger.
+  final String? semanticValue;
 
   /// The list of dropdown menu items to display.
   final List<ShadBreadcrumbDropMenuItem> items;
@@ -458,6 +501,11 @@ class _ShadBreadcrumbDropdownState extends State<ShadBreadcrumbDropdown> {
         theme.breadcrumbTheme.showDropdownArrow ??
         true;
 
+    final hasTriggerSemantics =
+        widget.identifier != null ||
+        widget.semanticLabel != null ||
+        widget.semanticValue != null;
+
     return ShadPopover(
       anchor: effectiveAnchor,
       decoration: ShadDecoration(
@@ -472,11 +520,19 @@ class _ShadBreadcrumbDropdownState extends State<ShadBreadcrumbDropdown> {
           children: widget.items,
         ),
       ),
-      child: ShadBreadcrumbLink(
-        normalColor: effectiveTextColor,
-        onHoverChange: (isHovered) =>
-            setState(() => this.isHovered = isHovered),
-        onPressed: controller.toggle,
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, child) => ShadBreadcrumbLink._dropdown(
+          identifier: widget.identifier,
+          semanticLabel: widget.semanticLabel,
+          semanticValue: widget.semanticValue,
+          semanticExpanded: hasTriggerSemantics ? controller.isOpen : null,
+          normalColor: effectiveTextColor,
+          onHoverChange: (isHovered) =>
+              setState(() => this.isHovered = isHovered),
+          onPressed: controller.toggle,
+          child: child!,
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: effectiveArrowGap,
@@ -513,10 +569,22 @@ class ShadBreadcrumbDropMenuItem extends StatelessWidget {
     this.onPressed,
     this.textStyle,
     this.itemPadding,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
   });
 
   /// The widget to display as the breadcrumb item content.
   final Widget child;
+
+  /// An optional identifier for the menu item's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the visual content's semantics.
+  final String? semanticLabel;
+
+  /// An optional accessible value for the menu item.
+  final String? semanticValue;
 
   /// Called when the Widget is tapped.
   final VoidCallback? onPressed;
@@ -549,6 +617,9 @@ class ShadBreadcrumbDropMenuItem extends StatelessWidget {
 
     return ShadButton.raw(
       variant: ShadButtonVariant.ghost,
+      identifier: identifier,
+      semanticLabel: semanticLabel,
+      semanticValue: semanticValue,
       height: 0,
       width: 0,
       padding: effectiveItemPadding,

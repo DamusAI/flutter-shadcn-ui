@@ -47,6 +47,8 @@ class ShadInput extends StatefulWidget {
   /// Creates a text input widget with customizable properties.
   const ShadInput({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.initialValue,
     this.placeholder,
     this.controller,
@@ -147,6 +149,16 @@ class ShadInput extends StatefulWidget {
          initialValue == null || controller == null,
          'Either initialValue or controller must be specified',
        );
+
+  /// {@template ShadInput.identifier}
+  /// An optional identifier for the editable field's semantics node.
+  /// {@endtemplate}
+  final String? identifier;
+
+  /// {@template ShadInput.semanticLabel}
+  /// An optional accessible label for the editable field.
+  /// {@endtemplate}
+  final String? semanticLabel;
 
   /// {@template ShadInput.initialValue}
   /// The initial text value of the input.
@@ -1232,6 +1244,8 @@ class ShadInputState extends State<ShadInput>
                       ),
                     );
                     final rawEditableText = Semantics(
+                      identifier: widget.identifier,
+                      label: widget.semanticLabel,
                       enabled: widget.enabled,
                       child: rawEditableTextContent,
                     );

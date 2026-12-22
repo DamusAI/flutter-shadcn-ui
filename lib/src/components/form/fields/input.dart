@@ -31,6 +31,12 @@ class ShadInputFormField extends ShadFormBuilderField<String> {
     super.onReset,
     super.focusNode,
 
+    /// {@macro ShadInput.identifier}
+    String? identifier,
+
+    /// {@macro ShadInput.semanticLabel}
+    String? semanticLabel,
+
     /// {@macro ShadInput.decoration}
     ShadDecoration? decoration,
 
@@ -268,6 +274,8 @@ class ShadInputFormField extends ShadFormBuilderField<String> {
            state as ShadFormBuilderInputState;
            return ShadInput(
              key: state.inputKey,
+             identifier: identifier,
+             semanticLabel: semanticLabel,
              controller: state.controller,
              restorationId: restorationId,
              enabled: state.enabled,

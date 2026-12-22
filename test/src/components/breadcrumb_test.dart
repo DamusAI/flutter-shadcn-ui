@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind, SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,38 @@ void main() {
         body: child,
       ),
     );
+  }
+
+  Finder checkAction(
+    WidgetTester tester,
+    String identifier,
+    String label, {
+    String value = '',
+    bool? expanded,
+  }) {
+    final semantics = find.semantics.byPredicate(
+      (node) => node.identifier == identifier,
+      describeMatch: (_) => 'breadcrumb action $identifier',
+    );
+    final node = semantics.evaluate().single;
+    expect(node.label, label);
+    expect(node.value, value);
+    expect(node.flagsCollection.isButton, isTrue);
+    expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+    expect(node.flagsCollection.isExpanded.toBoolOrNull(), expanded);
+    expect(
+      find.semantics
+          .descendant(
+            of: semantics,
+            matching: find.semantics.byAction(SemanticsAction.tap),
+            matchRoot: true,
+          )
+          .evaluate(),
+      hasLength(1),
+    );
+    final receiver = find.bySemanticsIdentifier(identifier);
+    expect(node.rect.size, tester.getSize(receiver));
+    return receiver;
   }
 
   group('ShadBreadcrumb', () {
@@ -240,6 +274,14 @@ void main() {
       );
 
       expect(find.text('Dropdown'), findsOneWidget);
+      final node = find.semantics
+          .byPredicate((node) => node.flagsCollection.isButton)
+          .evaluate()
+          .single;
+      expect(node.identifier, isEmpty);
+      expect(node.value, isEmpty);
+      expect(node.flagsCollection.isExpanded.toBoolOrNull(), isNull);
+      expect(find.semantics.byLabel('Dropdown').evaluate(), hasLength(1));
     });
 
     testWidgets('displays chevron down icon', (tester) async {
@@ -424,14 +466,27 @@ void main() {
         const ShadApp(
           home: Scaffold(
             body: ShadBreadcrumbDropMenuItem(
+              identifier: 'no-callback',
+              semanticLabel: 'No action',
               child: Text('Non-clickable Item'),
             ),
           ),
         ),
       );
 
-      // Should not throw error when tapped with null onPressed
-      await tester.tap(find.text('Non-clickable Item'));
+      final node = find.semantics
+          .byPredicate((node) => node.identifier == 'no-callback')
+          .evaluate()
+          .single;
+      expect(node.label, 'No action');
+      expect(node.value, isEmpty);
+      expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      expect(
+        tester.widget<ShadButton>(find.byType(ShadButton)).onPressed,
+        isNull,
+      );
+
+      await tester.tap(find.bySemanticsIdentifier('no-callback'));
       await tester.pumpAndSettle();
 
       expect(find.text('Non-clickable Item'), findsOneWidget);
@@ -511,38 +566,127 @@ void main() {
   });
 
   group('ShadBreadcrumbDropdown integration', () {
-    testWidgets('dropdown items respond to tap', (tester) async {
-      var selectedItem = '';
-
+    testWidgets('identified links and ellipsis menu use their real actions', (
+      tester,
+    ) async {
+      final activations = <String>[];
+      const decoration = Key('decorative-ellipsis');
       await tester.pumpWidget(
-        ShadApp(
-          home: Scaffold(
-            body: ShadBreadcrumbDropdown(
-              items: [
-                ShadBreadcrumbDropMenuItem(
-                  onPressed: () => selectedItem = 'Item 1',
-                  child: const Text('Item 1'),
+        createTestWidget(
+          Center(
+            child: ShadBreadcrumb(
+              children: [
+                ShadBreadcrumbLink(
+                  identifier: 'crumb-home',
+                  semanticLabel: 'Go to home',
+                  semanticValue: 'Level 1',
+                  onPressed: () => activations.add('home'),
+                  child: const Text('Home'),
                 ),
-                ShadBreadcrumbDropMenuItem(
-                  onPressed: () => selectedItem = 'Item 2',
-                  child: const Text('Item 2'),
+                ShadBreadcrumbLink(
+                  identifier: 'crumb-library',
+                  semanticLabel: 'Go to library',
+                  onPressed: () => activations.add('library'),
+                  child: const Text('Library'),
+                ),
+                const ShadBreadcrumbEllipsis(key: decoration),
+                ShadBreadcrumbDropdown(
+                  identifier: 'crumb-more',
+                  semanticLabel: 'Show hidden levels',
+                  semanticValue: '2 hidden levels',
+                  showDropdownArrow: false,
+                  items: [
+                    ShadBreadcrumbDropMenuItem(
+                      identifier: 'crumb-choice-docs',
+                      semanticLabel: 'Go to documentation',
+                      semanticValue: 'Level 3',
+                      onPressed: () => activations.add('docs'),
+                      child: const Text('Docs'),
+                    ),
+                    ShadBreadcrumbDropMenuItem(
+                      identifier: 'crumb-choice-themes',
+                      semanticLabel: 'Go to themes',
+                      onPressed: () => activations.add('themes'),
+                      child: const Text('Themes'),
+                    ),
+                  ],
+                  child: const ShadBreadcrumbEllipsis(),
                 ),
               ],
-              child: const Text('Select'),
             ),
           ),
         ),
       );
 
-      // Open dropdown
-      await tester.tap(find.text('Select'));
+      Finder more({required bool expanded}) => checkAction(
+        tester,
+        'crumb-more',
+        'Show hidden levels',
+        value: '2 hidden levels',
+        expanded: expanded,
+      );
+      final items = find.byType(
+        ShadBreadcrumbDropMenuItem,
+        skipOffstage: false,
+      );
+      final opener = more(expanded: false);
+      expect(
+        find.descendant(
+          of: opener,
+          matching: find.byType(ShadBreadcrumbEllipsis),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(decoration), warnIfMissed: false);
+      await tester.tap(
+        find.byType(ShadBreadcrumbSeparator).first,
+        warnIfMissed: false,
+      );
       await tester.pumpAndSettle();
+      expect(activations, isEmpty);
+      more(expanded: false);
+      expect(items, findsNothing);
 
-      // Tap an item
-      await tester.tap(find.text('Item 2'));
+      final home = checkAction(
+        tester,
+        'crumb-home',
+        'Go to home',
+        value: 'Level 1',
+      );
+      final library = checkAction(tester, 'crumb-library', 'Go to library');
+      await tester.tap(home);
+      expect(activations, ['home']);
+      await tester.tap(library);
+      expect(activations, ['home', 'library']);
+
+      await tester.tap(opener, kind: PointerDeviceKind.touch);
       await tester.pumpAndSettle();
+      more(expanded: true);
+      expect(items, findsNWidgets(2));
+      final docs = checkAction(
+        tester,
+        'crumb-choice-docs',
+        'Go to documentation',
+        value: 'Level 3',
+      );
+      final themes = checkAction(tester, 'crumb-choice-themes', 'Go to themes');
+      await tester.tap(docs);
+      await tester.pumpAndSettle();
+      expect(activations, ['home', 'library', 'docs']);
+      more(expanded: true);
+      await tester.tap(themes);
+      await tester.pumpAndSettle();
+      expect(activations, ['home', 'library', 'docs', 'themes']);
+      more(expanded: true);
+      expect(items, findsNWidgets(2));
 
-      expect(selectedItem, 'Item 2');
+      await tester.tapAt(const Offset(20, 20), kind: PointerDeviceKind.touch);
+      await tester.pumpAndSettle();
+      more(expanded: false);
+      expect(items, findsNothing);
+      expect(find.bySemanticsIdentifier('crumb-choice-docs'), findsNothing);
+      expect(find.bySemanticsIdentifier('crumb-choice-themes'), findsNothing);
+      expect(activations, ['home', 'library', 'docs', 'themes']);
     });
 
     testWidgets('works with empty children list', (tester) async {

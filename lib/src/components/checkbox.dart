@@ -20,6 +20,8 @@ class ShadCheckbox extends StatefulWidget {
   const ShadCheckbox({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.enabled = true,
     this.onChanged,
     this.focusNode,
@@ -42,6 +44,12 @@ class ShadCheckbox extends StatefulWidget {
   /// Required to set the initial state of the checkbox.
   /// {@endtemplate}
   final bool value;
+
+  /// An optional identifier for the checkbox's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the visual content's semantics.
+  final String? semanticLabel;
 
   /// {@template ShadCheckbox.enabled}
   /// Whether the checkbox is interactive.
@@ -212,8 +220,11 @@ class _ShadCheckboxState extends State<ShadCheckbox> {
       const SingleActivator(LogicalKeyboardKey.space),
     ];
 
+    final hasSemanticMetadata =
+        widget.identifier != null || widget.semanticLabel != null;
     final checkbox = Semantics(
-      checked: widget.value,
+      // Keep the original box semantics when no metadata is supplied.
+      checked: hasSemanticMetadata ? null : widget.value,
       child: ShadDisabled(
         showForbiddenCursor: true,
         disabled: !widget.enabled,
@@ -240,9 +251,12 @@ class _ShadCheckboxState extends State<ShadCheckbox> {
                 width: effectiveSize,
                 height: effectiveSize,
                 child: Center(
-                  child: AnimatedSwitcher(
-                    duration: effectiveDuration,
-                    child: widget.value ? effectiveIcon : const SizedBox(),
+                  child: ExcludeSemantics(
+                    excluding: widget.semanticLabel != null,
+                    child: AnimatedSwitcher(
+                      duration: effectiveDuration,
+                      child: widget.value ? effectiveIcon : const SizedBox(),
+                    ),
                   ),
                 ),
               ),
@@ -262,11 +276,15 @@ class _ShadCheckboxState extends State<ShadCheckbox> {
         theme.checkboxTheme.crossAxisAlignment ??
         defaultCrossAxisAlignment;
 
-    return ShadDisabled(
+    final control = ShadDisabled(
       showForbiddenCursor: true,
       disabled: !widget.enabled,
       disabledOpacity: 1,
       child: GestureDetector(
+        // Include the gap between the box and label in the identified target.
+        behavior: widget.identifier != null && widget.onChanged != null
+            ? HitTestBehavior.opaque
+            : null,
         onTap: widget.onChanged == null ? null : onTap,
         child: Row(
           textDirection: widget.direction,
@@ -281,38 +299,51 @@ class _ShadCheckboxState extends State<ShadCheckbox> {
               Flexible(
                 child: Padding(
                   padding: effectivePadding,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (widget.label != null)
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: DefaultTextStyle(
-                            style: theme.textTheme.muted.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: theme.colorScheme.foreground,
+                  child: ExcludeSemantics(
+                    excluding: widget.semanticLabel != null,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (widget.label != null)
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: DefaultTextStyle(
+                              style: theme.textTheme.muted.copyWith(
+                                fontWeight: FontWeight.w500,
+                                color: theme.colorScheme.foreground,
+                              ),
+                              child: widget.label!,
                             ),
-                            child: widget.label!,
                           ),
-                        ),
-                      if (widget.sublabel != null)
-                        MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: DefaultTextStyle(
-                            style: theme.textTheme.muted.fallback(
-                              color: theme.colorScheme.mutedForeground,
+                        if (widget.sublabel != null)
+                          MouseRegion(
+                            cursor: SystemMouseCursors.click,
+                            child: DefaultTextStyle(
+                              style: theme.textTheme.muted.fallback(
+                                color: theme.colorScheme.mutedForeground,
+                              ),
+                              child: widget.sublabel!,
                             ),
-                            child: widget.sublabel!,
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
           ],
         ),
       ),
+    );
+
+    if (!hasSemanticMetadata) return control;
+    return Semantics(
+      container: true,
+      identifier: widget.identifier,
+      label: widget.semanticLabel,
+      checked: widget.value,
+      enabled: widget.enabled,
+      child: control,
     );
   }
 }

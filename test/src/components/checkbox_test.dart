@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
@@ -16,6 +18,128 @@ void main() {
   }
 
   group('ShadCheckbox', () {
+    testWidgets('identified checkboxes expose checked state on the receiver', (
+      tester,
+    ) async {
+      var value = false;
+      final changes = <bool>[];
+      final disabledChanges = <bool>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          StatefulBuilder(
+            builder: (context, setState) => Column(
+              children: [
+                ShadCheckbox(
+                  identifier: 'checkbox-active',
+                  semanticLabel: 'Allow reminders',
+                  value: value,
+                  size: 16,
+                  // Match the box width so the row centre is in the gap.
+                  label: const SizedBox(width: 16, child: Text('On')),
+                  icon: const Icon(Icons.check, semanticLabel: 'Visual check'),
+                  onChanged: (next) => setState(() {
+                    value = next;
+                    changes.add(next);
+                  }),
+                ),
+                ShadCheckbox(
+                  identifier: 'checkbox-disabled',
+                  semanticLabel: 'Locked setting',
+                  value: true,
+                  enabled: false,
+                  onChanged: disabledChanges.add,
+                ),
+                const ShadCheckbox(
+                  identifier: 'checkbox-no-callback',
+                  value: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      void checkCheckbox(
+        String identifier,
+        String label, {
+        required CheckedState checked,
+        required bool enabled,
+        required bool tappable,
+      }) {
+        final node = find.semantics
+            .byPredicate(
+              (node) => node.identifier == identifier,
+              describeMatch: (_) => 'checkbox $identifier',
+            )
+            .evaluate()
+            .single;
+        expect(node.label, label);
+        expect(node.value, isEmpty);
+        expect(node.flagsCollection.isChecked, checked);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+        expect(
+          node.getSemanticsData().hasAction(SemanticsAction.tap),
+          tappable,
+        );
+      }
+
+      void checkActive(CheckedState checked) => checkCheckbox(
+        'checkbox-active',
+        'Allow reminders',
+        checked: checked,
+        enabled: true,
+        tappable: true,
+      );
+
+      checkActive(CheckedState.isFalse);
+      final active = find.bySemanticsIdentifier('checkbox-active');
+      final bounds = tester.getRect(active);
+      expect(bounds.center.dx, greaterThan(bounds.left + 16));
+      expect(bounds.center.dx, lessThan(tester.getRect(find.text('On')).left));
+      final receiver = find.descendant(
+        of: active,
+        matching: find.byType(GestureDetector),
+      );
+      final hit = tester.hitTestOnBinding(bounds.center);
+      expect(
+        hit.path.map((entry) => entry.target),
+        containsAll([
+          tester.renderObject(active),
+          tester.renderObject(receiver),
+        ]),
+      );
+      await tester.tap(active);
+      await tester.pumpAndSettle();
+      expect(changes, [true]);
+      checkActive(CheckedState.isTrue);
+      expect(find.semantics.byLabel('Visual check').evaluate(), isEmpty);
+
+      await tester.tap(active);
+      await tester.pumpAndSettle();
+      expect(changes, [true, false]);
+      checkActive(CheckedState.isFalse);
+
+      await tester.tap(find.bySemanticsIdentifier('checkbox-disabled'));
+      await tester.tap(find.bySemanticsIdentifier('checkbox-no-callback'));
+      await tester.pumpAndSettle();
+      expect(disabledChanges, isEmpty);
+      expect(changes, [true, false]);
+      checkCheckbox(
+        'checkbox-disabled',
+        'Locked setting',
+        checked: CheckedState.isTrue,
+        enabled: false,
+        tappable: false,
+      );
+      checkCheckbox(
+        'checkbox-no-callback',
+        '',
+        checked: CheckedState.isFalse,
+        enabled: true,
+        tappable: false,
+      );
+    });
+
     testWidgets('renders unchecked state correctly', (
       WidgetTester tester,
     ) async {
@@ -65,12 +189,14 @@ void main() {
     });
 
     testWidgets('renders with label and sublabel', (WidgetTester tester) async {
+      final changes = <bool>[];
       await tester.pumpWidget(
         createTestWidget(
-          const ShadCheckbox(
+          ShadCheckbox(
             value: false,
-            label: Text('Checkbox Label'),
-            sublabel: Text('Checkbox Sublabel'),
+            label: const Text('Checkbox Label'),
+            sublabel: const Text('Checkbox Sublabel'),
+            onChanged: changes.add,
           ),
         ),
       );
@@ -78,6 +204,19 @@ void main() {
       // Check label and sublabel are rendered
       expect(find.text('Checkbox Label'), findsOneWidget);
       expect(find.text('Checkbox Sublabel'), findsOneWidget);
+      final checkbox = find.semantics
+          .byPredicate(
+            (node) => node.flagsCollection.isChecked == CheckedState.isFalse,
+          )
+          .evaluate()
+          .single;
+      expect(checkbox.identifier, isEmpty);
+      expect(
+        find.semantics.byLabel(RegExp('Checkbox Label')).evaluate(),
+        hasLength(1),
+      );
+      await tester.tap(find.text('Checkbox Label'));
+      expect(changes, [true]);
 
       // Check layout includes checkbox, label, and sublabel in a Row and Column
       final rowFinder = find.byType(Row);

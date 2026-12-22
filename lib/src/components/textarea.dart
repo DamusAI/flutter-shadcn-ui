@@ -26,6 +26,8 @@ import 'package:shadcn_ui/src/utils/clipboard/clipboard_service.dart';
 class ShadTextarea extends StatefulWidget {
   const ShadTextarea({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.initialValue,
     this.controller,
     this.focusNode,
@@ -105,6 +107,12 @@ class ShadTextarea extends StatefulWidget {
          initialValue == null || controller == null,
          'Either initialValue or controller must be specified',
        );
+
+  /// {@macro ShadInput.identifier}
+  final String? identifier;
+
+  /// {@macro ShadInput.semanticLabel}
+  final String? semanticLabel;
 
   /// {@template ShadTextarea.initialValue}
   /// The initial text value of the textarea.
@@ -611,6 +619,8 @@ class _ShadTextareaState extends State<ShadTextarea> {
         ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
           child: ShadInput(
+            identifier: widget.identifier,
+            semanticLabel: widget.semanticLabel,
             editableTextSize: Size(double.infinity, _textareaHeight),
             initialValue: widget.initialValue,
             controller: widget.controller,

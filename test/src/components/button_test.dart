@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show CheckedState, SemanticsAction;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,6 +68,7 @@ void main() {
                 semanticLabel: 'Save',
                 semanticValue: 'Ready',
                 semanticSelected: false,
+                semanticExpanded: true,
                 onPressed: press,
                 child: child,
               ),
@@ -84,6 +85,10 @@ void main() {
         expect(node.flagsCollection.isButton, isTrue);
         expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
         expect(node.flagsCollection.isToggled.toBoolOrNull(), isNull);
+        expect(
+          node.flagsCollection.isExpanded.toBoolOrNull(),
+          identifier == 'raw' ? true : null,
+        );
         expect(
           node.flagsCollection.isSelected.toBoolOrNull(),
           identifier != 'raw',
@@ -102,6 +107,61 @@ void main() {
         expect(node.rect.size, tester.getSize(receiver));
         await tester.tap(receiver);
         expect(presses, index + 1);
+      }
+    });
+
+    testWidgets('raw pressed flags identify the real button receiver', (
+      tester,
+    ) async {
+      final presses = <String>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          Column(
+            children: [
+              for (final id in ['toggle', 'choice', 'plain'])
+                ShadButton.raw(
+                  variant: ShadButtonVariant.ghost,
+                  identifier: id,
+                  semanticLabel: 'Action $id',
+                  semanticToggled: id == 'toggle' ? false : null,
+                  semanticChecked: id == 'choice' ? true : null,
+                  semanticInMutuallyExclusiveGroup: id == 'choice'
+                      ? true
+                      : null,
+                  onPressed: () => presses.add(id),
+                  child: const Text('Visible caption'),
+                ),
+            ],
+          ),
+        ),
+      );
+
+      for (final id in ['toggle', 'choice', 'plain']) {
+        final button = findButtonSemantics(id);
+        final node = button.evaluate().single;
+        final flags = node.flagsCollection;
+        expect(node.isMergedIntoParent, isFalse);
+        expect(node.label, 'Action $id');
+        expect(flags.isToggled.toBoolOrNull(), id == 'toggle' ? false : null);
+        expect(
+          flags.isChecked,
+          id == 'choice' ? CheckedState.isTrue : CheckedState.none,
+        );
+        expect(flags.isInMutuallyExclusiveGroup, id == 'choice');
+        expect(flags.isEnabled.toBoolOrNull(), isTrue);
+        expect(
+          find.semantics
+              .descendant(
+                of: button,
+                matching: find.semantics.byAction(SemanticsAction.tap),
+                matchRoot: true,
+              )
+              .evaluate(),
+          hasLength(1),
+        );
+        await tester.tap(find.bySemanticsIdentifier(id));
+        expect(presses, [id]);
+        presses.clear();
       }
     });
 
@@ -532,6 +592,8 @@ void main() {
           .evaluate()
           .single;
       expect(buttonNode.identifier, isEmpty);
+      expect(buttonNode.value, isEmpty);
+      expect(buttonNode.flagsCollection.isExpanded.toBoolOrNull(), isNull);
       expect(buttonNode.flagsCollection.isSelected.toBoolOrNull(), isNull);
       expect(
         find.semantics.byAction(SemanticsAction.tap).evaluate(),

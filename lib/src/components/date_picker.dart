@@ -32,6 +32,8 @@ class ShadDatePicker extends StatefulWidget {
   /// Creates a single-date picker widget with a button and popover calendar.
   const ShadDatePicker({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.placeholder,
     this.popoverController,
     this.selected,
@@ -176,6 +178,8 @@ class ShadDatePicker extends StatefulWidget {
   /// Creates a date range picker widget with a button and popover calendar.
   const ShadDatePicker.range({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.popoverController,
     this.placeholder,
     ShadDateTimeRange? selected,
@@ -323,6 +327,8 @@ class ShadDatePicker extends StatefulWidget {
   const ShadDatePicker.raw({
     super.key,
     required this.variant,
+    this.identifier,
+    this.semanticLabel,
     this.popoverController,
     this.selected,
     this.closeOnSelection,
@@ -463,6 +469,19 @@ class ShadDatePicker extends StatefulWidget {
     this.buttonTextStyle,
     this.trailing,
   });
+
+  /// {@template ShadDatePicker.identifier}
+  /// An optional identifier for the trigger, also used as the calendar's
+  /// [ShadCalendar.semanticIdentifierPrefix].
+  /// {@endtemplate}
+  final String? identifier;
+
+  /// {@template ShadDatePicker.semanticLabel}
+  /// An optional accessible label that replaces the trigger content's semantics.
+  /// With this label or an [identifier], the trigger exposes the current
+  /// formatted selection and the popover's open state.
+  /// {@endtemplate}
+  final String? semanticLabel;
 
   /// {@template ShadDatePicker.placeholder}
   /// The placeholder of the date picker, shown when no date is selected.
@@ -1013,6 +1032,18 @@ class _ShadDatePickerState extends State<ShadDatePicker> {
         theme.datePickerTheme.formatDateRange ??
         (range) => defaultDateRangeFormat(range, locale);
 
+    final hasTriggerSemantics =
+        widget.identifier != null || widget.semanticLabel != null;
+    final formattedSelection =
+        isSelected && (hasTriggerSemantics || widget.buttonChild == null)
+        ? switch (widget.variant) {
+            ShadDatePickerVariant.single => effectiveFormatDate(selected!),
+            ShadDatePickerVariant.range => effectiveFormatDateRange(
+              selectedRange!,
+            ),
+          }
+        : null;
+
     final effectiveAllowDeselection =
         widget.allowDeselection ??
         theme.datePickerTheme.allowDeselection ??
@@ -1056,6 +1087,105 @@ class _ShadDatePickerState extends State<ShadDatePicker> {
           )
         : null;
 
+    final triggerChild =
+        widget.buttonChild ??
+        (formattedSelection != null
+            ? Text(formattedSelection, style: effectiveButtonTextStyle)
+            : DefaultTextStyle(
+                style: theme.textTheme.muted.fallback(
+                  color: theme.colorScheme.mutedForeground,
+                ),
+                child:
+                    widget.placeholder ??
+                    Text(ShadLocalizations.of(context).datePicker.selectDate),
+              ));
+
+    Widget buildTrigger() {
+      return ShadButton.raw(
+        identifier: widget.identifier,
+        semanticLabel: widget.semanticLabel,
+        semanticValue: hasTriggerSemantics ? formattedSelection : null,
+        semanticExpanded: hasTriggerSemantics ? popoverController.isOpen : null,
+        decoration:
+            widget.buttonDecoration ?? theme.datePickerTheme.buttonDecoration,
+        variant:
+            widget.buttonVariant ??
+            theme.datePickerTheme.buttonVariant ??
+            ShadButtonVariant.outline,
+        width: widget.width ?? theme.datePickerTheme.width ?? 276,
+        mainAxisAlignment:
+            widget.mainAxisAlignment ??
+            theme.datePickerTheme.mainAxisAlignment ??
+            MainAxisAlignment.start,
+        leading: effectiveLeading,
+        trailing: effectiveTrailing,
+        onPressed:
+            widget.onPressed ??
+            () {
+              popoverController.toggle();
+            },
+        onLongPress: widget.onLongPress,
+        onTapUp: widget.onTapUp,
+        onTapDown: widget.onTapDown,
+        onTapCancel: widget.onTapCancel,
+        onDoubleTap: widget.onDoubleTap,
+        onHoverChange: widget.onHoverChange,
+        onSecondaryTapDown: widget.onSecondaryTapDown,
+        onLongPressUp: widget.onLongPressUp,
+        onLongPressDown: widget.onLongPressDown,
+        onLongPressEnd: widget.onLongPressEnd,
+        onLongPressStart: widget.onLongPressStart,
+        onLongPressCancel: widget.onLongPressCancel,
+        onDoubleTapDown: widget.onDoubleTapDown,
+        onFocusChange: widget.onFocusChange,
+        onSecondaryTapUp: widget.onSecondaryTapUp,
+        onSecondaryTapCancel: widget.onSecondaryTapCancel,
+        onDoubleTapCancel: widget.onDoubleTapCancel,
+        cursor: widget.cursor ?? theme.datePickerTheme.cursor,
+        height: widget.height ?? theme.datePickerTheme.height,
+        padding: widget.buttonPadding ?? theme.datePickerTheme.buttonPadding,
+        backgroundColor:
+            widget.backgroundColor ?? theme.datePickerTheme.backgroundColor,
+        hoverBackgroundColor:
+            widget.hoverBackgroundColor ??
+            theme.datePickerTheme.hoverBackgroundColor,
+        foregroundColor:
+            widget.foregroundColor ?? theme.datePickerTheme.foregroundColor,
+        hoverForegroundColor:
+            widget.hoverForegroundColor ??
+            theme.datePickerTheme.hoverForegroundColor,
+        autofocus: widget.autofocus,
+        focusNode: widget.buttonFocusNode,
+        pressedBackgroundColor:
+            widget.pressedBackgroundColor ??
+            theme.datePickerTheme.pressedBackgroundColor,
+        pressedForegroundColor:
+            widget.pressedForegroundColor ??
+            theme.datePickerTheme.pressedForegroundColor,
+        shadows: widget.buttonShadows ?? theme.datePickerTheme.buttonShadows,
+        gradient: widget.gradient ?? theme.datePickerTheme.gradient,
+        textDecoration:
+            widget.textDecoration ?? theme.datePickerTheme.textDecoration,
+        hoverTextDecoration:
+            widget.hoverTextDecoration ??
+            theme.datePickerTheme.hoverTextDecoration,
+        enabled: widget.enabled,
+        gap: widget.gap ?? theme.datePickerTheme.gap,
+        crossAxisAlignment:
+            widget.crossAxisAlignment ??
+            theme.datePickerTheme.crossAxisAlignment,
+        longPressDuration:
+            widget.longPressDuration ?? theme.datePickerTheme.longPressDuration,
+        statesController: widget.statesController,
+        hoverStrategies:
+            widget.hoverStrategies ?? theme.datePickerTheme.hoverStrategies,
+        textDirection: widget.textDirection,
+        expands: effectiveExpands,
+        textStyle: effectiveButtonTextStyle,
+        child: triggerChild,
+      );
+    }
+
     return ShadPopover(
       controller: popoverController,
       groupId: effectiveGroupId,
@@ -1079,6 +1209,7 @@ class _ShadDatePickerState extends State<ShadDatePicker> {
           children: [
             if (widget.header != null) widget.header!,
             ShadCalendar.raw(
+              semanticIdentifierPrefix: widget.identifier,
               variant: switch (widget.variant) {
                 ShadDatePickerVariant.single => ShadCalendarVariant.single,
                 ShadDatePickerVariant.range => ShadCalendarVariant.range,
@@ -1262,107 +1393,9 @@ class _ShadDatePickerState extends State<ShadDatePicker> {
           ],
         );
       },
-      child: ShadButton.raw(
-        decoration:
-            widget.buttonDecoration ?? theme.datePickerTheme.buttonDecoration,
-        variant:
-            widget.buttonVariant ??
-            theme.datePickerTheme.buttonVariant ??
-            ShadButtonVariant.outline,
-        width: widget.width ?? theme.datePickerTheme.width ?? 276,
-        mainAxisAlignment:
-            widget.mainAxisAlignment ??
-            theme.datePickerTheme.mainAxisAlignment ??
-            MainAxisAlignment.start,
-        leading: effectiveLeading,
-        trailing: effectiveTrailing,
-        onPressed:
-            widget.onPressed ??
-            () {
-              popoverController.toggle();
-            },
-        onLongPress: widget.onLongPress,
-        onTapUp: widget.onTapUp,
-        onTapDown: widget.onTapDown,
-        onTapCancel: widget.onTapCancel,
-        onDoubleTap: widget.onDoubleTap,
-        onHoverChange: widget.onHoverChange,
-        onSecondaryTapDown: widget.onSecondaryTapDown,
-        onLongPressUp: widget.onLongPressUp,
-        onLongPressDown: widget.onLongPressDown,
-        onLongPressEnd: widget.onLongPressEnd,
-        onLongPressStart: widget.onLongPressStart,
-        onLongPressCancel: widget.onLongPressCancel,
-        onDoubleTapDown: widget.onDoubleTapDown,
-        onFocusChange: widget.onFocusChange,
-        onSecondaryTapUp: widget.onSecondaryTapUp,
-        onSecondaryTapCancel: widget.onSecondaryTapCancel,
-        onDoubleTapCancel: widget.onDoubleTapCancel,
-        cursor: widget.cursor ?? theme.datePickerTheme.cursor,
-        height: widget.height ?? theme.datePickerTheme.height,
-        padding: widget.buttonPadding ?? theme.datePickerTheme.buttonPadding,
-        backgroundColor:
-            widget.backgroundColor ?? theme.datePickerTheme.backgroundColor,
-        hoverBackgroundColor:
-            widget.hoverBackgroundColor ??
-            theme.datePickerTheme.hoverBackgroundColor,
-        foregroundColor:
-            widget.foregroundColor ?? theme.datePickerTheme.foregroundColor,
-        hoverForegroundColor:
-            widget.hoverForegroundColor ??
-            theme.datePickerTheme.hoverForegroundColor,
-        autofocus: widget.autofocus,
-        focusNode: widget.buttonFocusNode,
-        pressedBackgroundColor:
-            widget.pressedBackgroundColor ??
-            theme.datePickerTheme.pressedBackgroundColor,
-        pressedForegroundColor:
-            widget.pressedForegroundColor ??
-            theme.datePickerTheme.pressedForegroundColor,
-        shadows: widget.buttonShadows ?? theme.datePickerTheme.buttonShadows,
-        gradient: widget.gradient ?? theme.datePickerTheme.gradient,
-        textDecoration:
-            widget.textDecoration ?? theme.datePickerTheme.textDecoration,
-        hoverTextDecoration:
-            widget.hoverTextDecoration ??
-            theme.datePickerTheme.hoverTextDecoration,
-        enabled: widget.enabled,
-        gap: widget.gap ?? theme.datePickerTheme.gap,
-        crossAxisAlignment:
-            widget.crossAxisAlignment ??
-            theme.datePickerTheme.crossAxisAlignment,
-        longPressDuration:
-            widget.longPressDuration ?? theme.datePickerTheme.longPressDuration,
-        statesController: widget.statesController,
-        hoverStrategies:
-            widget.hoverStrategies ?? theme.datePickerTheme.hoverStrategies,
-        textDirection: widget.textDirection,
-        expands: effectiveExpands,
-        textStyle: effectiveButtonTextStyle,
-        child:
-            widget.buttonChild ??
-            (isSelected
-                ? Text(
-                    switch (widget.variant) {
-                      ShadDatePickerVariant.single => effectiveFormatDate(
-                        selected!,
-                      ),
-                      ShadDatePickerVariant.range => effectiveFormatDateRange(
-                        selectedRange!,
-                      ),
-                    },
-                    style: effectiveButtonTextStyle,
-                  )
-                : DefaultTextStyle(
-                    style: theme.textTheme.muted.fallback(
-                      color: theme.colorScheme.mutedForeground,
-                    ),
-                    child:
-                        widget.placeholder ??
-                        Text(
-                          ShadLocalizations.of(context).datePicker.selectDate,
-                        ),
-                  )),
+      child: ListenableBuilder(
+        listenable: popoverController,
+        builder: (context, child) => buildTrigger(),
       ),
     );
   }

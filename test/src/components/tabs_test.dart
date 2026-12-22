@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
@@ -101,6 +103,146 @@ void main() {
   }
 
   group('ShadTabs', () {
+    testWidgets('identified tab buttons expose selection and switch panels', (
+      tester,
+    ) async {
+      final changes = <String>[];
+      final presses = <String>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadTabs<String>(
+            value: 'first',
+            onChanged: changes.add,
+            tabs: [
+              const ShadTab(
+                value: 'first',
+                identifier: 'page-tab-first',
+                semanticLabel: 'First tab',
+                content: Text('First panel'),
+                child: Text('First'),
+              ),
+              ShadTab(
+                value: 'second',
+                identifier: 'page-tab-second',
+                semanticLabel: 'Second tab',
+                onPressed: () => presses.add('second'),
+                content: const Text('Second panel'),
+                child: const Text('Second'),
+              ),
+              ShadTab(
+                value: 'disabled',
+                identifier: 'page-tab-disabled',
+                semanticLabel: 'Disabled tab',
+                enabled: false,
+                onPressed: () => presses.add('disabled'),
+                content: const Text('Disabled panel'),
+                child: const Text('Disabled'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void checkTab(
+        String key,
+        String label, {
+        required bool selected,
+        bool enabled = true,
+      }) {
+        final button = find.semantics.byPredicate(
+          (node) => node.identifier == 'page-tab-$key',
+        );
+        final node = button.evaluate().single;
+        expect(node.isPartOfNodeMerging, isFalse);
+        expect(node.label, label);
+        expect(find.semantics.byLabel(label).evaluate(), hasLength(1));
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), selected);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+        expect(
+          find.semantics
+              .descendant(
+                of: button,
+                matching: find.semantics.byAction(SemanticsAction.tap),
+                matchRoot: true,
+              )
+              .evaluate(),
+          hasLength(enabled ? 1 : 0),
+        );
+      }
+
+      final firstPanel = find.text('First panel');
+      final secondPanel = find.text('Second panel');
+      checkTab('first', 'First tab', selected: true);
+      checkTab('second', 'Second tab', selected: false);
+      expect(firstPanel, findsOneWidget);
+      expect(secondPanel, findsNothing);
+      final firstPanelElement = tester.element(firstPanel);
+
+      await tester.tap(find.bySemanticsIdentifier('page-tab-second'));
+      await tester.pumpAndSettle();
+      checkTab('first', 'First tab', selected: false);
+      checkTab('second', 'Second tab', selected: true);
+      checkTab('disabled', 'Disabled tab', selected: false, enabled: false);
+      expect(changes, ['second']);
+      expect(presses, ['second']);
+      expect(secondPanel, findsOneWidget);
+      expect(firstPanel, findsNothing);
+      expect(
+        tester.element(find.text('First panel', skipOffstage: false)),
+        same(firstPanelElement),
+      );
+
+      final disabled = find.bySemanticsIdentifier('page-tab-disabled');
+      final center = tester.getCenter(disabled);
+      expect(
+        tester.hitTestOnBinding(center).path.map((entry) => entry.target),
+        contains(tester.renderObject(disabled)),
+      );
+      await tester.tapAt(center);
+      await tester.pumpAndSettle();
+      checkTab('first', 'First tab', selected: false);
+      checkTab('second', 'Second tab', selected: true);
+      checkTab('disabled', 'Disabled tab', selected: false, enabled: false);
+      expect(changes, ['second']);
+      expect(presses, ['second']);
+      expect(secondPanel, findsOneWidget);
+      expect(firstPanel, findsNothing);
+      expect(find.text('Disabled panel'), findsNothing);
+    });
+
+    testWidgets('tabs without metadata retain their original semantics', (
+      tester,
+    ) async {
+      var presses = 0;
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadTabs<String>(
+            value: 'first',
+            tabs: [
+              ShadTab(
+                value: 'first',
+                onPressed: () => presses++,
+                child: const Text('Plain tab'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      final node = find.semantics
+          .byPredicate((node) => node.flagsCollection.isButton)
+          .evaluate()
+          .single;
+      expect(node.identifier, isEmpty);
+      expect(node.flagsCollection.isSelected.toBoolOrNull(), isNull);
+      expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      expect(find.semantics.byLabel('Plain tab').evaluate(), hasLength(1));
+      await tester.tap(find.text('Plain tab'));
+      expect(presses, 1);
+    });
+
     testWidgets('ShadTabs matches goldens', (tester) async {
       await tester.pumpWidget(
         createTestWidget(

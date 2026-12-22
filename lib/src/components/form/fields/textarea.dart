@@ -30,6 +30,12 @@ class ShadTextareaFormField extends ShadFormBuilderField<String> {
     super.focusNode,
     void Function(String)? onChanged,
 
+    /// {@macro ShadInput.identifier}
+    String? identifier,
+
+    /// {@macro ShadInput.semanticLabel}
+    String? semanticLabel,
+
     /// {@macro ShadTextarea.decoration}
     ShadDecoration? decoration,
 
@@ -231,6 +237,8 @@ class ShadTextareaFormField extends ShadFormBuilderField<String> {
            state as ShadFormBuilderTextareaState;
            return ShadTextarea(
              key: state.textareaKey,
+             identifier: identifier,
+             semanticLabel: semanticLabel,
              controller: state.controller,
              restorationId: restorationId,
              enabled: state.enabled,

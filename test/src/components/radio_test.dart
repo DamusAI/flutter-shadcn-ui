@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
@@ -18,6 +20,143 @@ void main() {
   }
 
   group('ShadRadioGroup and ShadRadio', () {
+    testWidgets('identified options expose exclusive checked state and act', (
+      tester,
+    ) async {
+      final controller = ShadRadioController<String>(value: 'a');
+      addTearDown(controller.dispose);
+      final changes = <String?>[];
+
+      Future<void> pumpGroup({
+        required bool enabled,
+        ValueChanged<String?>? onChanged,
+      }) async {
+        await tester.pumpWidget(
+          createTestWidget(
+            ShadRadioGroup<String>(
+              controller: controller,
+              enabled: enabled,
+              onChanged: onChanged,
+              items: const [
+                ShadRadio(
+                  identifier: 'radio-a',
+                  semanticLabel: 'Compact layout',
+                  value: 'a',
+                  label: Text('A'),
+                ),
+                ShadRadio(
+                  identifier: 'radio-b',
+                  semanticLabel: 'Spacious layout',
+                  value: 'b',
+                  size: 16,
+                  // Match the indicator width so the row centre is in the gap.
+                  label: SizedBox(width: 16, child: Text('B')),
+                ),
+                ShadRadio(
+                  identifier: 'radio-c',
+                  semanticLabel: 'Unavailable layout',
+                  value: 'c',
+                  enabled: false,
+                  label: Text('C'),
+                ),
+              ],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      void checkOption(
+        String identifier,
+        String label, {
+        required bool checked,
+        bool enabled = true,
+      }) {
+        final node = find.semantics
+            .byPredicate(
+              (node) => node.identifier == identifier,
+              describeMatch: (_) => 'radio option $identifier',
+            )
+            .evaluate()
+            .single;
+        expect(node.label, label);
+        expect(node.value, isEmpty);
+        expect(
+          node.flagsCollection.isChecked,
+          checked ? CheckedState.isTrue : CheckedState.isFalse,
+        );
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), isNull);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+        expect(
+          node.getSemanticsData().hasAction(SemanticsAction.tap),
+          enabled,
+        );
+      }
+
+      void checkOptions(String value, {bool enabled = true}) {
+        expect(controller.value, value);
+        checkOption(
+          'radio-a',
+          'Compact layout',
+          checked: value == 'a',
+          enabled: enabled,
+        );
+        checkOption(
+          'radio-b',
+          'Spacious layout',
+          checked: value == 'b',
+          enabled: enabled,
+        );
+        checkOption(
+          'radio-c',
+          'Unavailable layout',
+          checked: false,
+          enabled: false,
+        );
+      }
+
+      await pumpGroup(enabled: true, onChanged: changes.add);
+      checkOptions('a');
+      final b = find.bySemanticsIdentifier('radio-b');
+      final bounds = tester.getRect(b);
+      expect(bounds.center.dx, greaterThan(bounds.left + 16));
+      expect(bounds.center.dx, lessThan(tester.getRect(find.text('B')).left));
+      final receiver = find.descendant(
+        of: b,
+        matching: find.byType(GestureDetector),
+      );
+      final hit = tester.hitTestOnBinding(bounds.center);
+      expect(
+        hit.path.map((entry) => entry.target),
+        containsAll([tester.renderObject(b), tester.renderObject(receiver)]),
+      );
+      await tester.tap(b);
+      await tester.pumpAndSettle();
+      expect(changes, ['b']);
+      checkOptions('b');
+
+      await tester.tap(find.bySemanticsIdentifier('radio-c'));
+      await tester.pumpAndSettle();
+      expect(changes, ['b']);
+      checkOptions('b');
+
+      await pumpGroup(enabled: false, onChanged: changes.add);
+      checkOptions('b', enabled: false);
+      // A controller enablement notification is not a selection change.
+      changes.clear();
+      final a = find.bySemanticsIdentifier('radio-a');
+      await tester.tap(a);
+      await tester.pumpAndSettle();
+      expect(changes, isEmpty);
+      checkOptions('b', enabled: false);
+
+      await pumpGroup(enabled: true);
+      await tester.tap(a);
+      await tester.pumpAndSettle();
+      checkOptions('a');
+      expect(changes, isEmpty);
+    });
+
     testWidgets('renders with no initial selection correctly', (
       WidgetTester tester,
     ) async {
@@ -118,8 +257,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Verify selection changed
+      // Verify selection changed without requiring metadata.
       expect(selectedValue, 'option1');
+      final checked = find.semantics
+          .byPredicate(
+            (node) => node.flagsCollection.isChecked == CheckedState.isTrue,
+          )
+          .evaluate()
+          .single;
+      expect(checked.identifier, isEmpty);
+      expect(find.semantics.byLabel('Option 1').evaluate(), hasLength(1));
       expect(
         find.descendant(
           of: find.byType(AnimatedSwitcher),

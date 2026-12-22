@@ -154,6 +154,8 @@ class ShadMenubarItem extends StatefulWidget {
     super.key,
     required this.child,
     required this.items,
+    this.identifier,
+    this.semanticLabel,
     this.constraints,
     this.onHoverArea,
     this.padding,
@@ -219,6 +221,12 @@ class ShadMenubarItem extends StatefulWidget {
 
   /// {@macro ShadContextMenu.items}
   final List<Widget> items;
+
+  /// An optional identifier for this trigger's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the trigger content's label.
+  final String? semanticLabel;
 
   /// {@macro ShadContextMenu.constraints}
   final BoxConstraints? constraints;
@@ -486,8 +494,14 @@ class _ShadMenubarItemState extends State<ShadMenubarItem> {
         theme.menubarTheme.selectOnHover ??
         true;
 
+    final reportsExpansion =
+        widget.items.isNotEmpty &&
+        (widget.identifier != null || widget.semanticLabel != null);
+
     return ListenableBuilder(
-      listenable: menubarController,
+      listenable: reportsExpansion
+          ? Listenable.merge([menubarController, popoverController])
+          : menubarController,
       builder: (context, child) {
         final selected = menubarController.selectedIndex == index;
         return ShadContextMenu(
@@ -510,6 +524,11 @@ class _ShadMenubarItemState extends State<ShadMenubarItem> {
           },
           child: ShadButton.raw(
             variant: effectiveVariant,
+            identifier: widget.identifier,
+            semanticLabel: widget.semanticLabel,
+            semanticExpanded: reportsExpansion
+                ? popoverController.isOpen
+                : null,
             height: effectiveHeight,
             backgroundColor: selected
                 ? effectiveSelectedBackgroundColor

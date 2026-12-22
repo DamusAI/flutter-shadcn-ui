@@ -221,6 +221,8 @@ class ShadRadio<T> extends StatefulWidget {
   const ShadRadio({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.enabled = true,
     this.focusNode,
     this.decoration,
@@ -239,6 +241,12 @@ class ShadRadio<T> extends StatefulWidget {
   /// The value of the radio.
   /// {@endtemplate}
   final T value;
+
+  /// An optional identifier for this option's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the visual content's semantics.
+  final String? semanticLabel;
 
   /// {@template ShadRadio.enabled}
   /// Whether the radio is enabled, defaults to true.
@@ -366,6 +374,9 @@ class _ShadRadioState<T> extends State<ShadRadio<T>> {
       const SingleActivator(LogicalKeyboardKey.space),
     ];
 
+    final hasSemanticMetadata =
+        widget.identifier != null || widget.semanticLabel != null;
+
     return ValueListenableBuilder(
       valueListenable: inheritedController,
       builder: (context, value, child) {
@@ -373,7 +384,8 @@ class _ShadRadioState<T> extends State<ShadRadio<T>> {
         final enabled = widget.enabled && inheritedController.enabled;
 
         final radio = Semantics(
-          checked: selected,
+          // Keep the original indicator semantics without metadata.
+          checked: hasSemanticMetadata ? null : selected,
           child: ShadDisabled(
             showForbiddenCursor: true,
             disabled: !enabled,
@@ -420,11 +432,15 @@ class _ShadRadioState<T> extends State<ShadRadio<T>> {
             ),
           ),
         );
-        return ShadDisabled(
+        final control = ShadDisabled(
           showForbiddenCursor: true,
           disabled: !enabled,
           disabledOpacity: 1,
           child: GestureDetector(
+            // Include the gap between the indicator and label in the target.
+            behavior: widget.identifier != null && enabled
+                ? HitTestBehavior.opaque
+                : null,
             onTap: enabled ? onTap : null,
             child: Row(
               textDirection: widget.direction,
@@ -438,35 +454,48 @@ class _ShadRadioState<T> extends State<ShadRadio<T>> {
                   Flexible(
                     child: Padding(
                       padding: effectivePadding,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          MouseRegion(
-                            cursor: SystemMouseCursors.click,
-                            child: DefaultTextStyle(
-                              style: theme.textTheme.muted.copyWith(
-                                fontWeight: FontWeight.w500,
-                                color: theme.colorScheme.foreground,
-                              ),
-                              child: widget.label!,
-                            ),
-                          ),
-                          if (widget.sublabel != null)
+                      child: ExcludeSemantics(
+                        excluding: widget.semanticLabel != null,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             MouseRegion(
                               cursor: SystemMouseCursors.click,
                               child: DefaultTextStyle(
-                                style: theme.textTheme.muted,
-                                child: widget.sublabel!,
+                                style: theme.textTheme.muted.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: theme.colorScheme.foreground,
+                                ),
+                                child: widget.label!,
                               ),
                             ),
-                        ],
+                            if (widget.sublabel != null)
+                              MouseRegion(
+                                cursor: SystemMouseCursors.click,
+                                child: DefaultTextStyle(
+                                  style: theme.textTheme.muted,
+                                  child: widget.sublabel!,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
               ],
             ),
           ),
+        );
+
+        if (!hasSemanticMetadata) return control;
+        return Semantics(
+          container: true,
+          identifier: widget.identifier,
+          label: widget.semanticLabel,
+          checked: selected,
+          enabled: enabled,
+          child: control,
         );
       },
     );

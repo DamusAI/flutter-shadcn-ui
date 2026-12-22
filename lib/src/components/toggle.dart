@@ -20,6 +20,8 @@ class ShadToggle extends StatelessWidget {
   const ShadToggle({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.onChanged,
     this.enabled = true,
     this.child,
@@ -56,6 +58,8 @@ class ShadToggle extends StatelessWidget {
   const ShadToggle.outline({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.onChanged,
     this.enabled = true,
     this.child,
@@ -93,6 +97,8 @@ class ShadToggle extends StatelessWidget {
     super.key,
     required this.variant,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.onChanged,
     this.enabled = true,
     this.child,
@@ -134,6 +140,16 @@ class ShadToggle extends StatelessWidget {
   /// Whether the toggle is currently on (pressed) or off.
   /// {@endtemplate}
   final bool value;
+
+  /// {@template ShadToggle.identifier}
+  /// An optional identifier for this toggle's semantics node.
+  /// {@endtemplate}
+  final String? identifier;
+
+  /// {@template ShadToggle.semanticLabel}
+  /// An accessible label that replaces the toggle's visual content in semantics.
+  /// {@endtemplate}
+  final String? semanticLabel;
 
   /// {@template ShadToggle.onChanged}
   /// Called with the new value when the toggle is pressed.
@@ -359,7 +375,20 @@ class ShadToggle extends StatelessWidget {
     final effectiveDecoration =
         (toggleTheme.decoration ?? const ShadDecoration()).merge(decoration);
 
-    Widget toggle = ShadButton.ghost(
+    final hasSemanticMetadata = identifier != null || semanticLabel != null;
+    final toggled = mutuallyExclusive ? null : value;
+    final checked = mutuallyExclusive ? value : null;
+    final inMutuallyExclusiveGroup = mutuallyExclusive ? true : null;
+
+    Widget toggle = ShadButton.raw(
+      variant: ShadButtonVariant.ghost,
+      identifier: identifier,
+      semanticLabel: semanticLabel,
+      semanticToggled: hasSemanticMetadata ? toggled : null,
+      semanticChecked: hasSemanticMetadata ? checked : null,
+      semanticInMutuallyExclusiveGroup: hasSemanticMetadata
+          ? inMutuallyExclusiveGroup
+          : null,
       enabled: enabled,
       onPressed: onChanged == null ? null : () => onChanged!(!value),
       leading: leading,
@@ -400,11 +429,13 @@ class ShadToggle extends StatelessWidget {
       );
     }
 
+    // Keep identified button nodes unmerged and retain the legacy path.
+    if (hasSemanticMetadata) return toggle;
     return MergeSemantics(
       child: Semantics(
-        toggled: mutuallyExclusive ? null : value,
-        checked: mutuallyExclusive ? value : null,
-        inMutuallyExclusiveGroup: mutuallyExclusive ? true : null,
+        toggled: toggled,
+        checked: checked,
+        inMutuallyExclusiveGroup: inMutuallyExclusiveGroup,
         child: toggle,
       ),
     );

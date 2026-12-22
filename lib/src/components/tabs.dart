@@ -407,6 +407,8 @@ class ShadTab<T> extends StatefulWidget implements PreferredSizeWidget {
     this.leading,
     this.trailing,
     this.enabled = true,
+    this.identifier,
+    this.semanticLabel,
     this.flex = 1,
     this.height,
     this.width,
@@ -488,6 +490,12 @@ class ShadTab<T> extends StatefulWidget implements PreferredSizeWidget {
   /// Defaults to true.
   /// {@endtemplate}
   final bool enabled;
+
+  /// An optional stable semantics identifier for this tab's button.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the tab button's child semantics.
+  final String? semanticLabel;
 
   /// {@template ShadTab.flex}
   /// Flex factor for the tab when it's part of a [Row] in a non-scrollable
@@ -912,6 +920,12 @@ class _ShadTabState<T> extends State<ShadTab<T>> {
             .merge(widget.decoration);
 
         return ShadButton.secondary(
+          identifier: widget.identifier,
+          semanticLabel: widget.semanticLabel,
+          semanticSelected:
+              widget.identifier != null || widget.semanticLabel != null
+              ? selected
+              : null,
           canRequestFocus: selected,
           leading: widget.leading,
           trailing: widget.trailing,

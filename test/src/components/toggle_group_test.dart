@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, SemanticsAction;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -81,6 +83,128 @@ void main() {
   }
 
   group('ShadToggleGroup', () {
+    for (final multiple in [false, true]) {
+      final mode = multiple ? 'multiple' : 'single';
+      testWidgets('identified $mode items expose independent state', (
+        tester,
+      ) async {
+        final changes = <Object?>[];
+        const identifiedItems = [
+          ShadToggleGroupItem(
+            value: 'a',
+            identifier: 'choice-a',
+            semanticLabel: 'Align left',
+            child: Text('A'),
+          ),
+          ShadToggleGroupItem(
+            value: 'b',
+            identifier: 'choice-b',
+            semanticLabel: 'Align center',
+            child: Text('B'),
+          ),
+          ShadToggleGroupItem(
+            value: 'c',
+            identifier: 'choice-c',
+            semanticLabel: 'Align right',
+            enabled: false,
+            child: Text('C'),
+          ),
+        ];
+
+        Future<void> pumpGroup({required bool enabled}) async {
+          await tester.pumpWidget(
+            createTestWidget(
+              multiple
+                  ? ShadToggleGroup<String>.multiple(
+                      enabled: enabled,
+                      initialValues: const {'a'},
+                      onChanged: changes.add,
+                      items: identifiedItems,
+                    )
+                  : ShadToggleGroup<String>(
+                      enabled: enabled,
+                      initialValue: 'a',
+                      onChanged: changes.add,
+                      items: identifiedItems,
+                    ),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        void checkItem(
+          String id,
+          String label, {
+          required bool pressed,
+          required bool enabled,
+        }) {
+          final receiver = find.bySemanticsIdentifier(id);
+          final semantics = find.semantics.byPredicate(
+            (node) => node.identifier == id,
+          );
+          final node = semantics.evaluate().single;
+          expect(tester.widget<Semantics>(receiver).properties.label, label);
+          expect(node.isMergedIntoParent, isFalse);
+          expect(node.label, label);
+          final flags = node.flagsCollection;
+          expect(flags.isToggled.toBoolOrNull(), multiple ? pressed : null);
+          expect(
+            flags.isChecked,
+            multiple
+                ? CheckedState.none
+                : pressed
+                ? CheckedState.isTrue
+                : CheckedState.isFalse,
+          );
+          expect(flags.isInMutuallyExclusiveGroup, !multiple);
+          expect(flags.isEnabled.toBoolOrNull(), enabled);
+          expect(
+            find.semantics
+                .descendant(
+                  of: semantics,
+                  matching: find.semantics.byAction(SemanticsAction.tap),
+                  matchRoot: true,
+                )
+                .evaluate(),
+            hasLength(enabled ? 1 : 0),
+          );
+        }
+
+        await pumpGroup(enabled: true);
+        checkItem('choice-a', 'Align left', pressed: true, enabled: true);
+        checkItem('choice-b', 'Align center', pressed: false, enabled: true);
+        checkItem('choice-c', 'Align right', pressed: false, enabled: false);
+        await tester.tap(find.bySemanticsIdentifier('choice-c'));
+        await tester.pumpAndSettle();
+        expect(changes, isEmpty);
+        checkItem('choice-c', 'Align right', pressed: false, enabled: false);
+
+        final b = find.bySemanticsIdentifier('choice-b');
+        for (final next in [true, false]) {
+          await tester.tap(b);
+          await tester.pumpAndSettle();
+          checkItem('choice-a', 'Align left', pressed: multiple, enabled: true);
+          checkItem('choice-b', 'Align center', pressed: next, enabled: true);
+        }
+        final expected = multiple
+            ? [
+                {'a', 'b'},
+                {'a'},
+              ]
+            : ['b', null];
+        expect(changes, expected);
+
+        await pumpGroup(enabled: false);
+        checkItem('choice-a', 'Align left', pressed: multiple, enabled: false);
+        checkItem('choice-b', 'Align center', pressed: false, enabled: false);
+        await tester.tap(b);
+        await tester.pumpAndSettle();
+        checkItem('choice-a', 'Align left', pressed: multiple, enabled: false);
+        checkItem('choice-b', 'Align center', pressed: false, enabled: false);
+        expect(changes, expected);
+      });
+    }
+
     testWidgets('single selects one item and deselects it', (tester) async {
       final changes = <String?>[];
       await tester.pumpWidget(
@@ -92,6 +216,11 @@ void main() {
       await tester.tap(find.text('A'));
       await tester.pump();
       expect(isPressed(tester, 'A'), isTrue);
+      final node = tester.getSemantics(find.byType(ShadToggle).first);
+      final semantics = node.getSemanticsData();
+      expect(node.identifier, isEmpty);
+      expect(semantics.label, 'A');
+      expect(semantics.flagsCollection.isChecked, CheckedState.isTrue);
 
       await tester.tap(find.text('B'));
       await tester.pump();

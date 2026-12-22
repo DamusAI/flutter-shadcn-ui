@@ -1,10 +1,29 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
+import 'package:shadcn_ui/src/components/button.dart';
 import 'package:shadcn_ui/src/components/dialog.dart';
+import 'package:shadcn_ui/src/components/sheet.dart';
 import 'package:shadcn_ui/src/theme/components/dialog.dart';
 import 'package:shadcn_ui/src/theme/data.dart';
 import 'package:shadcn_ui/src/utils/position.dart';
+
+class _TaskPage extends Page<void> {
+  const _TaskPage({
+    required super.key,
+    required super.name,
+    required this.child,
+  });
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) => ShadDialogRoute<void>(
+    settings: this,
+    barrierDismissible: false,
+    pageBuilder: (_) => child,
+  );
+}
 
 void main() {
   // Helper method to create a test widget wrapped in ShadApp and Scaffold
@@ -13,6 +32,174 @@ void main() {
   }
 
   group('ShadDialog', () {
+    testWidgets('nested task pages restore the dialog and original page', (
+      tester,
+    ) async {
+      final depth = ValueNotifier(1);
+      final result = ValueNotifier('No edits');
+      addTearDown(depth.dispose);
+      addTearDown(result.dispose);
+
+      ShadButton button(String id, String label, VoidCallback onPressed) =>
+          ShadButton(
+            identifier: id,
+            semanticLabel: label,
+            onPressed: onPressed,
+            child: Text(label),
+          );
+
+      Widget resultText() => ValueListenableBuilder(
+        valueListenable: result,
+        builder: (_, value, _) => Text(value),
+      );
+
+      const homeKey = ValueKey('home-content');
+      const dialogKey = ValueKey('dialog-content');
+      const sheetKey = ValueKey('sheet-content');
+      final pages = <Page<void>>[
+        MaterialPage<void>(
+          name: 'home',
+          child: Center(
+            key: homeKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                resultText(),
+                button('open-dialog', 'Open dialog', () => depth.value = 2),
+              ],
+            ),
+          ),
+        ),
+        _TaskPage(
+          key: const ValueKey('dialog'),
+          name: 'dialog',
+          child: ShadDialog(
+            key: dialogKey,
+            actions: [
+              button('open-sheet', 'Open sheet', () => depth.value = 3),
+              button('save-dialog', 'Save dialog', () {
+                result.value = 'Dialog saved';
+              }),
+            ],
+            closeIcon: button('close-dialog', 'Close dialog', () {
+              depth.value = 1;
+            }),
+            child: resultText(),
+          ),
+        ),
+        _TaskPage(
+          key: const ValueKey('sheet'),
+          name: 'sheet',
+          child: ShadSheetInheritedWidget(
+            side: ShadSheetSide.bottom,
+            child: ShadSheet(
+              key: sheetKey,
+              actions: [
+                button('save-sheet', 'Save sheet', () {
+                  result.value = 'Sheet saved';
+                }),
+              ],
+              closeIcon: button('close-sheet', 'Close sheet', () {
+                depth.value = 2;
+              }),
+              child: resultText(),
+            ),
+          ),
+        ),
+      ];
+
+      Future<void> tap(Finder layer, String id, String label) async {
+        final node = find.semantics
+            .byPredicate((node) => node.identifier == id)
+            .evaluate()
+            .single;
+        expect(node.label, label);
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+        final receiver = find.descendant(
+          of: layer,
+          matching: find.bySemanticsIdentifier(id),
+        );
+        expect(receiver.hitTestable(), findsOneWidget);
+        await tester.tap(receiver);
+        await tester.pumpAndSettle();
+      }
+
+      final home = find.byKey(homeKey, skipOffstage: false);
+      final dialog = find.byKey(dialogKey, skipOffstage: false);
+      final sheet = find.byKey(sheetKey, skipOffstage: false);
+
+      void expectStack(int count) {
+        for (final (index, layer) in [home, dialog, sheet].indexed) {
+          if (index >= count) {
+            expect(layer, findsNothing);
+          } else {
+            final route = ModalRoute.of(tester.element(layer))!;
+            expect(route.settings, same(pages[index]));
+            expect(route.isActive, isTrue);
+            expect(route.isCurrent, index == count - 1);
+          }
+        }
+      }
+
+      void expectResult(Finder layer, String text) {
+        expect(
+          find.descendant(of: layer, matching: find.text(text)),
+          findsOneWidget,
+        );
+      }
+
+      await tester.pumpWidget(
+        ShadApp(
+          home: ValueListenableBuilder(
+            valueListenable: depth,
+            builder: (_, count, _) => Navigator(
+              pages: pages.take(count).toList(),
+              onDidRemovePage: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expectStack(1);
+      final originalHome = tester.element(home);
+      expectResult(home, 'No edits');
+
+      await tap(home, 'open-dialog', 'Open dialog');
+      expectStack(2);
+      final originalDialog = tester.element(dialog);
+      expect(
+        find.widgetWithText(ShadButton, 'Open dialog').hitTestable(),
+        findsNothing,
+      );
+
+      await tap(dialog, 'open-sheet', 'Open sheet');
+      expectStack(3);
+      expect(tester.element(home), same(originalHome));
+      expect(tester.element(dialog), same(originalDialog));
+      expect(
+        find.widgetWithText(ShadButton, 'Save dialog').hitTestable(),
+        findsNothing,
+      );
+      expectResult(sheet, 'No edits');
+      await tap(sheet, 'save-sheet', 'Save sheet');
+      expectStack(3);
+      expectResult(sheet, 'Sheet saved');
+
+      await tap(sheet, 'close-sheet', 'Close sheet');
+      expectStack(2);
+      expect(tester.element(dialog), same(originalDialog));
+      expectResult(dialog, 'Sheet saved');
+      await tap(dialog, 'save-dialog', 'Save dialog');
+      expectStack(2);
+      expectResult(dialog, 'Dialog saved');
+
+      await tap(dialog, 'close-dialog', 'Close dialog');
+      expectStack(1);
+      expect(tester.element(home), same(originalHome));
+      expectResult(home, 'Dialog saved');
+    });
+
     testWidgets('ShadDialog matches goldens', (tester) async {
       await tester.pumpWidget(
         createTestWidget(

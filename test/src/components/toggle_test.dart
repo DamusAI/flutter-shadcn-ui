@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, SemanticsAction;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,111 @@ void main() {
   }
 
   group('ShadToggle', () {
+    testWidgets('identified toggles expose state on the real receiver', (
+      tester,
+    ) async {
+      var pressed = false;
+      var disabledChanges = 0;
+      final changes = <bool>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          StatefulBuilder(
+            builder: (context, setState) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ShadToggle(
+                  identifier: 'bold',
+                  semanticLabel: 'Bold formatting',
+                  value: pressed,
+                  onChanged: (next) {
+                    changes.add(next);
+                    setState(() => pressed = next);
+                  },
+                  child: const Text('B'),
+                ),
+                ShadToggle.raw(
+                  variant: ShadToggleVariant.primary,
+                  identifier: 'disabled',
+                  semanticLabel: 'Disabled formatting',
+                  value: true,
+                  enabled: false,
+                  onChanged: (_) => disabledChanges++,
+                ),
+                const ShadToggle.outline(
+                  identifier: 'no-callback',
+                  semanticLabel: 'Read-only formatting',
+                  value: false,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      void checkToggle(
+        String id,
+        String label, {
+        required bool value,
+        required bool enabled,
+      }) {
+        final receiver = find.bySemanticsIdentifier(id);
+        final semantics = find.semantics.byPredicate(
+          (node) => node.identifier == id,
+        );
+        final node = semantics.evaluate().single;
+        expect(tester.widget<Semantics>(receiver).properties.label, label);
+        expect(node.isMergedIntoParent, isFalse);
+        expect(node.label, label);
+        expect(node.rect.size, tester.getSize(receiver));
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isToggled.toBoolOrNull(), value);
+        expect(node.flagsCollection.isChecked, CheckedState.none);
+        expect(node.flagsCollection.isInMutuallyExclusiveGroup, isFalse);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+        expect(
+          find.semantics
+              .descendant(
+                of: semantics,
+                matching: find.semantics.byAction(SemanticsAction.tap),
+                matchRoot: true,
+              )
+              .evaluate(),
+          hasLength(enabled ? 1 : 0),
+        );
+      }
+
+      checkToggle('bold', 'Bold formatting', value: false, enabled: true);
+      for (final next in [true, false]) {
+        await tester.tap(find.bySemanticsIdentifier('bold'));
+        await tester.pumpAndSettle();
+        checkToggle('bold', 'Bold formatting', value: next, enabled: true);
+      }
+      final disabled = find.bySemanticsIdentifier('disabled');
+      final hit = tester.hitTestOnBinding(tester.getCenter(disabled));
+      expect(
+        hit.path.map((entry) => entry.target),
+        contains(tester.renderObject(disabled)),
+      );
+      await tester.tap(disabled);
+      await tester.tap(find.bySemanticsIdentifier('no-callback'));
+      await tester.pumpAndSettle();
+      checkToggle(
+        'disabled',
+        'Disabled formatting',
+        value: true,
+        enabled: false,
+      );
+      checkToggle(
+        'no-callback',
+        'Read-only formatting',
+        value: false,
+        enabled: true,
+      );
+      expect(changes, [true, false]);
+      expect(disabledChanges, 0);
+    });
+
     testWidgets('calls onChanged with the opposite value when tapped', (
       tester,
     ) async {
@@ -198,8 +305,10 @@ void main() {
           ),
         );
 
+        final node = tester.getSemantics(find.byType(ShadToggle));
+        expect(node.identifier, isEmpty);
         expect(
-          tester.getSemantics(find.byType(ShadToggle)),
+          node,
           matchesSemantics(
             label: 'Bold',
             isButton: true,

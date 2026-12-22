@@ -409,6 +409,8 @@ class ShadToggleGroupItem<T> extends StatelessWidget {
   const ShadToggleGroupItem({
     super.key,
     required this.value,
+    this.identifier,
+    this.semanticLabel,
     this.enabled = true,
     this.child,
     this.leading,
@@ -426,6 +428,12 @@ class ShadToggleGroupItem<T> extends StatelessWidget {
   /// The value of the item, used to identify it in the group.
   /// {@endtemplate}
   final T value;
+
+  /// {@macro ShadToggle.identifier}
+  final String? identifier;
+
+  /// {@macro ShadToggle.semanticLabel}
+  final String? semanticLabel;
 
   /// {@template ShadToggleGroupItem.enabled}
   /// Whether the item is enabled, defaults to true.
@@ -506,6 +514,8 @@ class ShadToggleGroupItem<T> extends StatelessWidget {
           variant: effectiveVariant,
           size: group.widget.size ?? groupTheme.size,
           value: group.isSelected(value),
+          identifier: identifier,
+          semanticLabel: semanticLabel,
           onChanged: (_) => group.select(value),
           enabled: group.widget.enabled && enabled,
           padding:

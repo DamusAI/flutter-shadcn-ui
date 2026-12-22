@@ -38,6 +38,12 @@ class ShadDatePickerFormField extends ShadFormBuilderField<DateTime> {
     super.toValueTransformer,
     super.fromValueTransformer,
 
+    /// {@macro ShadDatePicker.identifier}
+    String? identifier,
+
+    /// {@macro ShadDatePicker.semanticLabel}
+    String? semanticLabel,
+
     /// {@macro ShadDatePicker.placeholder}
     Widget? placeholder,
 
@@ -433,6 +439,8 @@ class ShadDatePickerFormField extends ShadFormBuilderField<DateTime> {
          builder: (state) {
            state as ShadFormBuilderDatePickerState;
            return ShadDatePicker(
+             identifier: identifier,
+             semanticLabel: semanticLabel,
              onChanged: state.didChange,
              enabled: state.enabled,
              focusNode: state.focusNode,
