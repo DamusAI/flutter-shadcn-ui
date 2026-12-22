@@ -1,7 +1,9 @@
+import 'dart:collection' as collection;
 import 'dart:math';
 import 'dart:ui';
 
 import 'package:collection/collection.dart';
+import 'package:flutter/gestures.dart' show kPrimaryButton, kTouchSlop;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -46,6 +48,9 @@ class ShadSelect<T> extends StatefulWidget {
   /// Creates a [ShadSelect] with the primary variant.
   const ShadSelect({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValueBuilder,
     required this.selectedOptionBuilder,
     this.options,
     this.optionsBuilder,
@@ -82,6 +87,7 @@ class ShadSelect<T> extends StatefulWidget {
     this.popoverReverseDuration,
     this.ensureSelectedVisible,
     this.onPressed,
+    this.activateOnTap = false,
   }) : variant = ShadSelectVariant.primary,
        initialValues = const {},
        onSearchChanged = null,
@@ -103,6 +109,9 @@ class ShadSelect<T> extends StatefulWidget {
   /// Creates a [ShadSelect] with the search variant.
   const ShadSelect.withSearch({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValueBuilder,
     this.options,
     this.optionsBuilder,
     required this.selectedOptionBuilder,
@@ -148,6 +157,7 @@ class ShadSelect<T> extends StatefulWidget {
     this.searchFocusNode,
     this.onSearchSubmitted,
     this.onPressed,
+    this.activateOnTap = false,
   }) : variant = ShadSelectVariant.search,
        selectedOptionsBuilder = null,
        onMultipleChanged = null,
@@ -164,6 +174,9 @@ class ShadSelect<T> extends StatefulWidget {
   /// Creates a [ShadSelect] with the multiple select variant.
   const ShadSelect.multiple({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValueBuilder,
     this.options,
     this.optionsBuilder,
     required this.selectedOptionsBuilder,
@@ -200,6 +213,7 @@ class ShadSelect<T> extends StatefulWidget {
     this.popoverReverseDuration,
     this.ensureSelectedVisible,
     this.onPressed,
+    this.activateOnTap = false,
   }) : variant = ShadSelectVariant.multiple,
        onSearchChanged = null,
        initialValue = null,
@@ -222,6 +236,9 @@ class ShadSelect<T> extends StatefulWidget {
   /// Creates a [ShadSelect] with the multiple select and search variant.
   const ShadSelect.multipleWithSearch({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValueBuilder,
     this.options,
     this.optionsBuilder,
     this.onSearchChanged,
@@ -267,6 +284,7 @@ class ShadSelect<T> extends StatefulWidget {
     this.searchFocusNode,
     this.onSearchSubmitted,
     this.onPressed,
+    this.activateOnTap = false,
   }) : variant = ShadSelectVariant.multipleWithSearch,
        selectedOptionBuilder = null,
        onChanged = null,
@@ -284,6 +302,9 @@ class ShadSelect<T> extends StatefulWidget {
   /// Creates a [ShadSelect] with a raw variant, allowing full customization.
   const ShadSelect.raw({
     super.key,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValueBuilder,
     required this.variant,
     this.options,
     this.optionsBuilder,
@@ -333,6 +354,7 @@ class ShadSelect<T> extends StatefulWidget {
     this.searchFocusNode,
     this.onSearchSubmitted,
     this.onPressed,
+    this.activateOnTap = false,
   }) : assert(
          variant == ShadSelectVariant.primary || onSearchChanged != null,
          'onSearchChanged must be provided when variant is search',
@@ -345,6 +367,17 @@ class ShadSelect<T> extends StatefulWidget {
          (selectedOptionBuilder != null) ^ (selectedOptionsBuilder != null),
          '''Either selectedOptionBuilder or selectedOptionsBuilder must be provided''',
        );
+
+  /// The semantics identifier of the dropdown trigger.
+  final String? identifier;
+
+  /// An accessible label for the trigger, distinct from its current value.
+  final String? semanticLabel;
+
+  /// Formats the current selection as an accessible value, including when
+  /// the selection is empty. The supplied set is a read-only view of the
+  /// controller's current set, preserving its membership rules.
+  final String Function(Set<T> selection)? semanticValueBuilder;
 
   /// {@template ShadSelect.controller}
   /// The controller of the [ShadSelect].
@@ -706,6 +739,15 @@ class ShadSelect<T> extends StatefulWidget {
   /// {@endtemplate}
   final VoidCallback? onPressed;
 
+  /// Wait for a successful tap before activating the trigger. By default the
+  /// trigger activates on tap down. Keyboard activation is unchanged.
+  final bool activateOnTap;
+
+  bool get _hasTriggerSemantics =>
+      identifier != null ||
+      semanticLabel != null ||
+      semanticValueBuilder != null;
+
   @override
   ShadSelectState<T> createState() => ShadSelectState();
 }
@@ -714,12 +756,16 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
   FocusNode? internalFocusNode;
   FocusNode? _internalSearchFocusNode;
 
-  // ignore: use_late_for_private_fields_and_variables
   ShadSelectController<T>? _controller;
 
-  ShadSelectController<T> get controller => widget.controller ?? _controller!;
-
-  VoidCallback? _popoverControllerListener;
+  ShadSelectController<T> get controller =>
+      widget.controller ??
+      (_controller ??= ShadSelectController<T>(
+        initialValue: {
+          if (widget.initialValue is T) widget.initialValue as T,
+          ...widget.initialValues,
+        },
+      ));
 
   ShadPopoverController? _popoverController;
 
@@ -730,6 +776,10 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
   VoidCallback? _scrollControllerListener;
 
   ScrollController? _scrollController;
+  late final _triggerContentKey = GlobalKey();
+  Object _tapToken = Object();
+  late final _pressedPointers = <int, Offset?>{};
+  bool _tapInterrupted = false;
 
   final showScrollToBottom = ValueNotifier(false);
   final showScrollToTop = ValueNotifier(false);
@@ -751,15 +801,6 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller == null) {
-      _controller = ShadSelectController<T>(
-        initialValue: {
-          if (widget.initialValue is T) widget.initialValue as T,
-          ...widget.initialValues,
-        },
-      );
-    }
-
     if (widget.scrollController == null) {
       _scrollController = ScrollController();
     }
@@ -778,30 +819,20 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
     _scrollControllerListener = scrollControllerListener;
     scrollController.addListener(scrollControllerListener);
 
-    if (isSearchVariant()) {
-      void popoverListener() {
-        if (!context.mounted) return;
-        if (popoverController.isOpen) return;
+    popoverController.addListener(_onPopoverChange);
+  }
 
-        if (searchFocusNode.hasFocus) {
-          searchFocusNode.unfocus();
-        }
-        final effectiveClearSearchOnClose =
-            widget.clearSearchOnClose ??
-            ShadTheme.of(
-              context,
-              listen: false,
-            ).selectTheme.clearSearchOnClose ??
-            true;
+  void _onPopoverChange() {
+    // A held arena can still deliver a tap after physical up.
+    if (widget.activateOnTap) _tapInterrupted = true;
+    if (!isSearchVariant() || popoverController.isOpen) return;
 
-        if (effectiveClearSearchOnClose) {
-          widget.onSearchChanged?.call('');
-        }
-      }
-
-      _popoverControllerListener = popoverListener;
-      popoverController.addListener(popoverListener);
-    }
+    if (searchFocusNode.hasFocus) searchFocusNode.unfocus();
+    final effectiveClearSearchOnClose =
+        widget.clearSearchOnClose ??
+        ShadTheme.of(context, listen: false).selectTheme.clearSearchOnClose ??
+        true;
+    if (effectiveClearSearchOnClose) widget.onSearchChanged?.call('');
   }
 
   bool isSearchVariant() {
@@ -819,9 +850,36 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
   @override
   void didUpdateWidget(covariant ShadSelect<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // initialValue / initialValues only drive the controller this widget
-    // created. An external controller wins when both are given.
-    if (widget.controller != null) return;
+    if ((widget.activateOnTap || oldWidget.activateOnTap) &&
+        (widget.activateOnTap != oldWidget.activateOnTap ||
+            widget.enabled != oldWidget.enabled ||
+            widget.onPressed != oldWidget.onPressed ||
+            widget.variant != oldWidget.variant ||
+            widget.identifier != oldWidget.identifier ||
+            widget._hasTriggerSemantics != oldWidget._hasTriggerSemantics ||
+            widget.focusNode != oldWidget.focusNode ||
+            widget.searchFocusNode != oldWidget.searchFocusNode ||
+            widget.controller != oldWidget.controller ||
+            widget.popoverController != oldWidget.popoverController)) {
+      _tapToken = Object();
+      _pressedPointers.clear();
+    }
+    if (widget.popoverController != oldWidget.popoverController) {
+      (oldWidget.popoverController ?? _popoverController)?.removeListener(
+        _onPopoverChange,
+      );
+      // Don't restore a stale open popup when control returns to this state.
+      if (oldWidget.popoverController == null) _popoverController?.hide();
+      popoverController.addListener(_onPopoverChange);
+    }
+    // Switching back to internal selection seeds it from the current inputs.
+    if (widget.controller != null) {
+      _controller?.dispose();
+      _controller = null;
+      return;
+    }
+    if (oldWidget.controller != null) return;
+    // initialValue / initialValues only drive the internal controller.
     if (widget.initialValue != oldWidget.initialValue) {
       if (widget.initialValue is T) {
         controller.value
@@ -838,11 +896,8 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
 
   @override
   void dispose() {
-    final popoverControllerListener = _popoverControllerListener;
-    if (popoverControllerListener != null) {
-      popoverController.removeListener(popoverControllerListener);
-      _popoverControllerListener = null;
-    }
+    popoverController.removeListener(_onPopoverChange);
+    _controller?.dispose();
 
     final scrollControllerListener = _scrollControllerListener;
     if (scrollControllerListener != null) {
@@ -1085,10 +1140,12 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
           bindings: searchFocusNode.hasFocus
               ? const {}
               : {
-                  const SingleActivator(LogicalKeyboardKey.enter):
-                      desktopTogglePopover,
-                  const SingleActivator(LogicalKeyboardKey.space):
-                      desktopTogglePopover,
+                  if (widget.enabled) ...{
+                    const SingleActivator(LogicalKeyboardKey.enter):
+                        desktopTogglePopover,
+                    const SingleActivator(LogicalKeyboardKey.space):
+                        desktopTogglePopover,
+                  },
                   const SingleActivator(LogicalKeyboardKey.escape):
                       popoverController.hide,
                 },
@@ -1132,7 +1189,99 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
               );
             }
 
-            final Widget select = ShadDisabled(
+            final tapToken = _tapToken;
+            PointerDeviceKind? completedKind;
+            void activate(PointerDeviceKind? kind) {
+              if (widget.onPressed case final onPressed?) {
+                onPressed();
+                return;
+              }
+              FocusScope.of(context).unfocus();
+              if (kind == PointerDeviceKind.touch) {
+                popoverController.toggle();
+              } else {
+                desktopTogglePopover();
+              }
+            }
+
+            Widget trigger = ShadGestureDetector(
+              cursor: SystemMouseCursors.click,
+              behavior: HitTestBehavior.opaque,
+              onTapDown: widget.activateOnTap
+                  ? null
+                  : (details) {
+                      if (mounted && tapToken == _tapToken) {
+                        activate(details.kind);
+                      }
+                    },
+              onTapUp: widget.activateOnTap && widget.enabled
+                  ? (details) => completedKind = details.kind
+                  : null,
+              onTap: widget.activateOnTap && widget.enabled
+                  ? () {
+                      final kind = completedKind;
+                      completedKind = null;
+                      if (!mounted ||
+                          tapToken != _tapToken ||
+                          kind == null ||
+                          (_tapInterrupted &&
+                              kind != PointerDeviceKind.unknown)) {
+                        return;
+                      }
+                      activate(kind);
+                    }
+                  : null,
+              child: ConstrainedBox(
+                key: widget.activateOnTap ? _triggerContentKey : null,
+                constraints: effectiveConstraints,
+                child: Padding(
+                  padding: effectivePadding,
+                  child: ExcludeSemantics(
+                    excluding: widget.semanticLabel != null,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(child: effectiveText),
+                        effectiveTrailing,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+            if (widget.activateOnTap) {
+              final slop =
+                  MediaQuery.maybeGestureSettingsOf(context)?.touchSlop ??
+                  kTouchSlop;
+              trigger = Listener(
+                key: ObjectKey(tapToken),
+                // Overlapping contacts don't start another primary tap.
+                onPointerDown: (event) {
+                  if (event.buttons != kPrimaryButton) return;
+                  final first = _pressedPointers.isEmpty;
+                  if (first) _tapInterrupted = false;
+                  _pressedPointers[event.pointer] = first
+                      ? event.position
+                      : null;
+                },
+                // Flutter can stop tracking before it ever sends onTapCancel.
+                onPointerMove: (event) {
+                  final start = _pressedPointers[event.pointer];
+                  if (start != null &&
+                      (event.buttons != kPrimaryButton ||
+                          (event.position - start).distance > slop)) {
+                    _pressedPointers.remove(event.pointer);
+                  }
+                },
+                onPointerUp: (event) => _pressedPointers.remove(event.pointer),
+                onPointerCancel: (event) =>
+                    _pressedPointers.remove(event.pointer),
+                child: trigger,
+              );
+            }
+
+            Widget select = ShadDisabled(
               disabled: !widget.enabled,
               child: ShadFocusable(
                 canRequestFocus: widget.enabled,
@@ -1144,38 +1293,28 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
                     child: child,
                   );
                 },
-                child: ShadGestureDetector(
-                  cursor: SystemMouseCursors.click,
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (details) {
-                    if (widget.onPressed != null) {
-                      widget.onPressed!();
-                      return;
-                    }
-                    FocusScope.of(context).unfocus();
-                    if (details.kind == PointerDeviceKind.touch) {
-                      popoverController.toggle();
-                    } else {
-                      desktopTogglePopover();
-                    }
-                  },
-                  child: ConstrainedBox(
-                    constraints: effectiveConstraints,
-                    child: Padding(
-                      padding: effectivePadding,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(child: effectiveText),
-                          effectiveTrailing,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                child: trigger,
               ),
             );
+
+            if (widget._hasTriggerSemantics) {
+              select = ListenableBuilder(
+                listenable: Listenable.merge([controller, popoverController]),
+                builder: (context, child) => Semantics(
+                  container: true,
+                  button: true,
+                  identifier: widget.identifier,
+                  label: widget.semanticLabel,
+                  value: widget.semanticValueBuilder?.call(
+                    collection.UnmodifiableSetView(controller.value),
+                  ),
+                  enabled: widget.enabled,
+                  expanded: popoverController.isOpen,
+                  child: child,
+                ),
+                child: select,
+              );
+            }
 
             final scrollToTopChild = effectiveShowScrollToTopChevron
                 ? ValueListenableBuilder(
@@ -1243,6 +1382,8 @@ class ShadSelectState<T> extends State<ShadSelect<T>> {
               data: this as ShadSelectState<dynamic>,
               notifyUpdate: (_) => true,
               child: ShadPopover(
+                // The old controller's animation may still own an open layer.
+                key: ObjectKey(popoverController),
                 groupId: widget.groupId,
                 padding: EdgeInsets.zero,
                 controller: popoverController,
@@ -1307,6 +1448,9 @@ class ShadOption<T> extends StatefulWidget {
     super.key,
     required this.value,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
+    this.enabled = true,
     this.hoveredBackgroundColor,
     this.padding,
     this.selectedIcon,
@@ -1323,6 +1467,15 @@ class ShadOption<T> extends StatefulWidget {
 
   /// The child widget.
   final Widget child;
+
+  /// The semantics identifier of the option receiver.
+  final String? identifier;
+
+  /// An accessible label for this option.
+  final String? semanticLabel;
+
+  /// Whether this option can be activated by pointer or keyboard.
+  final bool enabled;
 
   /// The background color of the [ShadOption] when hovered, defaults to
   /// `ShadThemeData.accent`.
@@ -1376,7 +1529,7 @@ class _ShadOptionState<T> extends State<ShadOption<T>> {
         context.read<ShadSelectState<dynamic>>() as ShadSelectState<T>;
     final selected = inherited.controller.value.contains(widget.value);
     if (selected && inherited.ensureSelectedVisible) {
-      focusNode.requestFocus();
+      if (widget.enabled) focusNode.requestFocus();
       // scroll to the selected option
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -1402,11 +1555,24 @@ class _ShadOptionState<T> extends State<ShadOption<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = ShadTheme.of(context);
     final inheritedSelect =
         context.watch<ShadSelectState<dynamic>>() as ShadSelectState<T>;
-    final selected = inheritedSelect.controller.value.contains(widget.value);
+    return ValueListenableBuilder(
+      valueListenable: inheritedSelect.controller,
+      builder: (context, selection, _) => _buildOption(
+        context,
+        selected: selection.contains(widget.value),
+        onSelect: () => inheritedSelect.select(widget.value),
+      ),
+    );
+  }
 
+  Widget _buildOption(
+    BuildContext context, {
+    required bool selected,
+    required VoidCallback onSelect,
+  }) {
+    final theme = ShadTheme.of(context);
     final effectiveHoveredBackgroundColor =
         theme.optionTheme.hoveredBackgroundColor ?? theme.colorScheme.accent;
 
@@ -1455,21 +1621,23 @@ class _ShadOptionState<T> extends State<ShadOption<T>> {
           ),
     );
 
-    return CallbackShortcuts(
+    Widget option = CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.enter): () {
-          inheritedSelect.select(widget.value);
-        },
+        if (widget.enabled)
+          const SingleActivator(LogicalKeyboardKey.enter): onSelect,
       },
       child: Focus(
         focusNode: focusNode,
+        canRequestFocus: widget.enabled,
+        descendantsAreFocusable: widget.enabled,
+        descendantsAreTraversable: widget.enabled,
         child: ShadGestureDetector(
           behavior: HitTestBehavior.opaque,
           cursor: SystemMouseCursors.click,
           onHoverChange: (value) {
             hovered.value = value;
           },
-          onTap: () => inheritedSelect.select(widget.value),
+          onTap: widget.enabled ? onSelect : null,
           child: ValueListenableBuilder(
             valueListenable: hovered,
             builder: (context, hovered, child) {
@@ -1488,23 +1656,40 @@ class _ShadOptionState<T> extends State<ShadOption<T>> {
                 child: child,
               );
             },
-            child: Row(
-              textDirection: widget.direction,
-              children: [
-                Expanded(
-                  child: DefaultTextStyle(
-                    style: selected
-                        ? effectiveSelectedTextStyle
-                        : effectiveTextStyle,
-                    child: widget.child,
+            child: ExcludeSemantics(
+              excluding: widget.semanticLabel != null,
+              child: Row(
+                textDirection: widget.direction,
+                children: [
+                  Expanded(
+                    child: DefaultTextStyle(
+                      style: selected
+                          ? effectiveSelectedTextStyle
+                          : effectiveTextStyle,
+                      child: widget.child,
+                    ),
                   ),
-                ),
-                effectiveSelectedIcon,
-              ],
+                  effectiveSelectedIcon,
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+    if (!widget.enabled) option = ShadDisabled(disabled: true, child: option);
+    if (widget.identifier == null &&
+        widget.semanticLabel == null &&
+        widget.enabled) {
+      return option;
+    }
+    return Semantics(
+      container: true,
+      identifier: widget.identifier,
+      label: widget.semanticLabel,
+      selected: selected,
+      enabled: widget.enabled,
+      child: option,
     );
   }
 }

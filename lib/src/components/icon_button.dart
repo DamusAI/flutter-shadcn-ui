@@ -21,6 +21,8 @@ class ShadIconButton extends StatelessWidget {
   /// Creates a primary variant icon button widget.
   const ShadIconButton({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -67,6 +69,8 @@ class ShadIconButton extends StatelessWidget {
   const ShadIconButton.raw({
     super.key,
     required this.variant,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -115,6 +119,8 @@ class ShadIconButton extends StatelessWidget {
   /// error actions.
   const ShadIconButton.destructive({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -160,6 +166,8 @@ class ShadIconButton extends StatelessWidget {
   /// appearance.
   const ShadIconButton.outline({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -205,6 +213,8 @@ class ShadIconButton extends StatelessWidget {
   /// prominent actions.
   const ShadIconButton.secondary({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -250,6 +260,8 @@ class ShadIconButton extends StatelessWidget {
   /// styling.
   const ShadIconButton.ghost({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -293,6 +305,12 @@ class ShadIconButton extends StatelessWidget {
 
   /// {@macro ShadButton.variant}
   final ShadButtonVariant variant;
+
+  /// An optional identifier for the delegated button's semantics node.
+  final String? identifier;
+
+  /// An optional accessible label that replaces the icon's semantics.
+  final String? semanticLabel;
 
   /// {@macro ShadButton.onPressed}
   final VoidCallback? onPressed;
@@ -446,6 +464,8 @@ class ShadIconButton extends StatelessWidget {
       data: IconThemeData(size: iconSize),
       child: ShadButton.raw(
         variant: variant,
+        identifier: identifier,
+        semanticLabel: semanticLabel,
         width: effectiveWidth,
         height: effectiveHeight,
         padding: effectivePadding,

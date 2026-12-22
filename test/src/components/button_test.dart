@@ -37,6 +37,7 @@ void main() {
               required String identifier,
               required String semanticLabel,
               required String semanticValue,
+              required bool semanticSelected,
               required VoidCallback onPressed,
               required Widget child,
             })
@@ -57,6 +58,7 @@ void main() {
                   identifier: entry.key,
                   semanticLabel: 'Save',
                   semanticValue: 'Ready',
+                  semanticSelected: true,
                   onPressed: press,
                   child: child,
                 ),
@@ -65,6 +67,7 @@ void main() {
                 identifier: 'raw',
                 semanticLabel: 'Save',
                 semanticValue: 'Ready',
+                semanticSelected: false,
                 onPressed: press,
                 child: child,
               ),
@@ -81,6 +84,10 @@ void main() {
         expect(node.flagsCollection.isButton, isTrue);
         expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
         expect(node.flagsCollection.isToggled.toBoolOrNull(), isNull);
+        expect(
+          node.flagsCollection.isSelected.toBoolOrNull(),
+          identifier != 'raw',
+        );
         expect(
           find.semantics
               .descendant(
@@ -525,6 +532,7 @@ void main() {
           .evaluate()
           .single;
       expect(buttonNode.identifier, isEmpty);
+      expect(buttonNode.flagsCollection.isSelected.toBoolOrNull(), isNull);
       expect(
         find.semantics.byAction(SemanticsAction.tap).evaluate(),
         hasLength(1),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:material_ui/material_ui.dart' show MaterialLocalizations;
 import 'package:shadcn_ui/src/components/button.dart';
 import 'package:shadcn_ui/src/components/icon_button.dart';
 import 'package:shadcn_ui/src/components/select.dart';
@@ -120,6 +121,7 @@ class ShadCalendar extends StatefulWidget {
   /// Creates a single-date selection calendar widget.
   const ShadCalendar({
     super.key,
+    this.semanticIdentifierPrefix,
     this.selected,
     this.onChanged,
     this.showOutsideDays,
@@ -196,6 +198,7 @@ class ShadCalendar extends StatefulWidget {
   /// Creates a multiple-date selection calendar widget.
   const ShadCalendar.multiple({
     super.key,
+    this.semanticIdentifierPrefix,
     List<DateTime>? selected,
     ValueChanged<List<DateTime>>? onChanged,
     this.showOutsideDays,
@@ -274,6 +277,7 @@ class ShadCalendar extends StatefulWidget {
   /// Creates a date range selection calendar widget.
   const ShadCalendar.range({
     super.key,
+    this.semanticIdentifierPrefix,
     ShadDateTimeRange? selected,
     ValueChanged<ShadDateTimeRange?>? onChanged,
     this.showOutsideDays,
@@ -354,6 +358,7 @@ class ShadCalendar extends StatefulWidget {
   const ShadCalendar.raw({
     super.key,
     required this.variant,
+    this.semanticIdentifierPrefix,
     this.selected,
     this.multipleSelected,
     this.onChanged,
@@ -431,6 +436,17 @@ class ShadCalendar extends StatefulWidget {
   /// The variant of the calendar to use.
   /// {@endtemplate}
   final ShadCalendarVariant variant;
+
+  /// An optional, caller-unique prefix for the calendar's accessible controls.
+  ///
+  /// The visible month buttons use `<prefix>-prev` and `<prefix>-next`. A
+  /// single displayed month gives each day (including visible outside days)
+  /// `<prefix>-day-yyyy-mm-dd`. Multiple displayed months omit day identifiers
+  /// because the same date can appear in more than one grid.
+  ///
+  /// Labels use the host's `material_ui` localizations. Day selection is
+  /// exposed for single and multiple selection, not for ranges.
+  final String? semanticIdentifierPrefix;
 
   /// {@template ShadCalendar.selected}
   /// The date that is currently selected, defaults to null.
@@ -1144,6 +1160,15 @@ class _ShadCalendarState extends State<ShadCalendar> {
 
     final theme = ShadTheme.of(context);
     final locale = Localizations.localeOf(context);
+    final semanticPrefix = widget.semanticIdentifierPrefix;
+    final localizations = semanticPrefix == null
+        ? null
+        : MaterialLocalizations.of(context);
+    final dayIdentifierPrefix = widget.numberOfMonths == 1
+        ? semanticPrefix
+        : null;
+    final exposesDaySelection =
+        semanticPrefix != null && widget.variant != ShadCalendarVariant.range;
 
     final effectiveCaptionLayout =
         widget.captionLayout ??
@@ -1474,6 +1499,8 @@ class _ShadCalendarState extends State<ShadCalendar> {
             width: effectiveNavigationButtonSize,
             height: effectiveNavigationButtonSize,
             padding: effectiveNavigationButtonPadding,
+            identifier: semanticPrefix == null ? null : '$semanticPrefix-prev',
+            semanticLabel: localizations?.previousMonthTooltip,
             enabled: !isPreviousMonthButtonDisabled,
             onHoverChange: (hovered) => backMonthButtonHovered.value = hovered,
             icon: Icon(
@@ -1495,6 +1522,8 @@ class _ShadCalendarState extends State<ShadCalendar> {
             width: effectiveNavigationButtonSize,
             height: effectiveNavigationButtonSize,
             padding: effectiveNavigationButtonPadding,
+            identifier: semanticPrefix == null ? null : '$semanticPrefix-next',
+            semanticLabel: localizations?.nextMonthTooltip,
             enabled: !isNextMonthButtonDisabled,
             onHoverChange: (hovered) =>
                 forwardMonthButtonHovered.value = hovered,
@@ -1827,6 +1856,10 @@ class _ShadCalendarState extends State<ShadCalendar> {
                                 )
                                 .merge(theme.calendarTheme.dayButtonDecoration)
                                 .merge(widget.dayButtonDecoration);
+                        final dayIdentifier = dayIdentifierPrefix == null
+                            ? null
+                            : '$dayIdentifierPrefix-day-'
+                                  '${date.toIso8601String().split('T').first}';
 
                         return Center(
                           child: Opacity(
@@ -1835,6 +1868,13 @@ class _ShadCalendarState extends State<ShadCalendar> {
                                 : effectiveDayButtonOutsideMonthOpacity,
                             child: ShadButton.raw(
                               variant: variant,
+                              identifier: dayIdentifier,
+                              semanticLabel: localizations?.formatFullDate(
+                                date,
+                              ),
+                              semanticSelected: exposesDaySelection
+                                  ? selected
+                                  : null,
                               width: effectiveDayButtonSize,
                               height: effectiveDayButtonSize,
                               decoration: effectiveDayButtonDecoration,
@@ -1859,6 +1899,9 @@ class _ShadCalendarState extends State<ShadCalendar> {
                                   if (effectiveAllowDeselection &&
                                       (selectedDate?.isSameDay(date) ??
                                           false)) {
+                                    if (exposesDaySelection) {
+                                      setState(() {});
+                                    }
                                     widget.onChanged?.call(null);
 
                                     return;

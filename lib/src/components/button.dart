@@ -44,6 +44,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.child,
     this.leading,
     this.trailing,
@@ -104,6 +105,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.size,
     this.child,
     this.leading,
@@ -163,6 +165,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.child,
     this.leading,
     this.trailing,
@@ -222,6 +225,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.child,
     this.leading,
     this.trailing,
@@ -281,6 +285,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.child,
     this.leading,
     this.trailing,
@@ -339,6 +344,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.child,
     this.leading,
     this.trailing,
@@ -398,6 +404,7 @@ class ShadButton extends StatefulWidget {
     this.identifier,
     this.semanticLabel,
     this.semanticValue,
+    this.semanticSelected,
     this.onPressed,
     this.size,
     this.cursor,
@@ -619,6 +626,9 @@ class ShadButton extends StatefulWidget {
 
   /// An optional accessible value for the button.
   final String? semanticValue;
+
+  /// The selection state, or null when selection does not apply.
+  final bool? semanticSelected;
 
   /// {@template ShadButton.statesController}
   /// The controller for managing button states (e.g., hovered, pressed,
@@ -1099,6 +1109,7 @@ class _ShadButtonState extends State<ShadButton> {
                 identifier: widget.identifier,
                 label: widget.semanticLabel,
                 value: widget.semanticValue,
+                selected: widget.semanticSelected,
                 button: true,
                 focusable: enabled,
                 enabled: enabled,

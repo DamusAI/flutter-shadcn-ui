@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -19,7 +21,295 @@ void main() {
     );
   }
 
+  Finder checkReceiver(
+    WidgetTester tester,
+    String identifier,
+    String label, {
+    required bool enabled,
+    bool? selected,
+  }) {
+    final semanticFinder = find.semantics.byPredicate(
+      (node) => node.identifier == identifier,
+    );
+    final node = semanticFinder.evaluate().single;
+    final receiver = find.bySemanticsIdentifier(identifier);
+    expect(tester.getSemantics(receiver), same(node));
+    expect(node.isMergedIntoParent, isFalse);
+    expect(node.rect.size, tester.getSize(receiver));
+    expect(node.label, label);
+    expect(node.flagsCollection.isButton, isTrue);
+    expect(node.flagsCollection.isEnabled.toBoolOrNull(), enabled);
+    expect(node.flagsCollection.isSelected.toBoolOrNull(), selected);
+    expect(
+      find.semantics
+          .descendant(
+            of: semanticFinder,
+            matching: find.semantics.byAction(SemanticsAction.tap),
+            matchRoot: true,
+          )
+          .evaluate(),
+      hasLength(enabled ? 1 : 0),
+    );
+    return receiver;
+  }
+
   group('ShadCalendar', () {
+    testWidgets('outside days have full-date IDs, selection and eligibility', (
+      tester,
+    ) async {
+      final march = DateTime(2025, 3);
+      final april = DateTime(2025, 4);
+      final changes = <DateTime?>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadCalendar(
+            semanticIdentifierPrefix: 'booking-calendar',
+            initialMonth: march,
+            selected: march,
+            weekStartsOn: DateTime.monday,
+            showOutsideDays: true,
+            selectableDayPredicate: (day) => !day.isAfter(april),
+            onChanged: changes.add,
+          ),
+        ),
+      );
+
+      const marchId = 'booking-calendar-day-2025-03-01';
+      const aprilId = 'booking-calendar-day-2025-04-01';
+      const marchLabel = 'Saturday, March 1, 2025';
+      const aprilLabel = 'Tuesday, April 1, 2025';
+      checkReceiver(tester, marchId, marchLabel, enabled: true, selected: true);
+      final boundary = checkReceiver(
+        tester,
+        aprilId,
+        aprilLabel,
+        enabled: true,
+        selected: false,
+      );
+      final disabled = checkReceiver(
+        tester,
+        'booking-calendar-day-2025-04-02',
+        'Wednesday, April 2, 2025',
+        enabled: false,
+        selected: false,
+      );
+      expect(find.text('1'), findsNWidgets(2));
+      await tester.tap(disabled);
+      await tester.pumpAndSettle();
+      expect(changes, isEmpty);
+      checkReceiver(tester, marchId, marchLabel, enabled: true, selected: true);
+      checkReceiver(
+        tester,
+        aprilId,
+        aprilLabel,
+        enabled: true,
+        selected: false,
+      );
+
+      await tester.tap(boundary);
+      await tester.pumpAndSettle();
+      expect(changes, [april]);
+      checkReceiver(tester, aprilId, aprilLabel, enabled: true, selected: true);
+      final previous = checkReceiver(
+        tester,
+        marchId,
+        marchLabel,
+        enabled: true,
+        selected: false,
+      );
+      await tester.tap(previous);
+      await tester.pumpAndSettle();
+      expect(changes, [april, march]);
+      checkReceiver(tester, marchId, marchLabel, enabled: true, selected: true);
+      checkReceiver(
+        tester,
+        aprilId,
+        aprilLabel,
+        enabled: true,
+        selected: false,
+      );
+    });
+
+    testWidgets('deselection refreshes the identified day', (tester) async {
+      final day = DateTime(2025, 3);
+      final changes = <DateTime?>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadCalendar(
+            semanticIdentifierPrefix: 'calendar',
+            initialMonth: day,
+            selected: day,
+            allowDeselection: true,
+            onChanged: changes.add,
+          ),
+        ),
+      );
+
+      const id = 'calendar-day-2025-03-01';
+      const label = 'Saturday, March 1, 2025';
+      final receiver = checkReceiver(
+        tester,
+        id,
+        label,
+        enabled: true,
+        selected: true,
+      );
+      await tester.tap(receiver);
+      await tester.pumpAndSettle();
+      expect(changes, [null]);
+      checkReceiver(tester, id, label, enabled: true, selected: false);
+    });
+
+    testWidgets('localised month receivers enforce bounds across a year', (
+      tester,
+    ) async {
+      final december = DateTime(2024, 12);
+      final january = DateTime(2025);
+      final months = <DateTime>[];
+      await tester.pumpWidget(
+        ShadApp(
+          locale: const Locale('fr'),
+          supportedLocales: const [Locale('fr')],
+          home: Scaffold(
+            body: ShadCalendar(
+              semanticIdentifierPrefix: 'calendar',
+              initialMonth: december,
+              fromMonth: DateTime(2024, 12, 15),
+              toMonth: DateTime(2025, 1, 18),
+              onMonthChanged: months.add,
+              captionLayout: ShadCalendarCaptionLayout.dropdown,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Finder previous({required bool enabled}) => checkReceiver(
+        tester,
+        'calendar-prev',
+        'Mois précédent',
+        enabled: enabled,
+      );
+      Finder next({required bool enabled}) => checkReceiver(
+        tester,
+        'calendar-next',
+        'Mois suivant',
+        enabled: enabled,
+      );
+      void januaryFirst() {
+        checkReceiver(
+          tester,
+          'calendar-day-2025-01-01',
+          'mercredi 1 janvier 2025',
+          enabled: true,
+          selected: false,
+        );
+      }
+
+      januaryFirst(); // An allowed outside day in December's grid.
+      await tester.tap(previous(enabled: false));
+      await tester.pumpAndSettle();
+      expect(months, isEmpty);
+      await tester.tap(next(enabled: true));
+      await tester.pumpAndSettle();
+      expect(months, [january]);
+      januaryFirst(); // The same identifier when January owns the day.
+      await tester.tap(next(enabled: false));
+      await tester.pumpAndSettle();
+      expect(months, [january]);
+      await tester.tap(previous(enabled: true));
+      await tester.pumpAndSettle();
+      expect(months, [january, december]);
+      previous(enabled: false);
+      next(enabled: true);
+    });
+
+    testWidgets('overlapping month grids do not identify either date copy', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadCalendar.multiple(
+            semanticIdentifierPrefix: 'calendar',
+            initialMonth: DateTime(2025, 3),
+            selected: [DateTime(2025, 4)],
+            numberOfMonths: 2,
+            reverseMonths: true,
+            weekStartsOn: DateTime.monday,
+            showOutsideDays: true,
+          ),
+        ),
+      );
+
+      final copies = find.semantics
+          .byLabel('Tuesday, April 1, 2025')
+          .evaluate();
+      expect(copies, hasLength(2));
+      for (final node in copies) {
+        expect(node.flagsCollection.isButton, isTrue);
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), isTrue);
+        expect(node.identifier, isEmpty);
+      }
+      expect(
+        find.bySemanticsIdentifier('calendar-day-2025-04-01'),
+        findsNothing,
+      );
+      checkReceiver(tester, 'calendar-prev', 'Previous month', enabled: true);
+      checkReceiver(tester, 'calendar-next', 'Next month', enabled: true);
+    });
+
+    testWidgets('raw range days leave the selected flag unspecified', (
+      tester,
+    ) async {
+      final start = DateTime(2025, 3);
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadCalendar.raw(
+            variant: ShadCalendarVariant.range,
+            semanticIdentifierPrefix: 'calendar',
+            initialMonth: start,
+            selectedRange: ShadDateTimeRange(start: start, end: start),
+          ),
+        ),
+      );
+      checkReceiver(
+        tester,
+        'calendar-day-2025-03-01',
+        'Saturday, March 1, 2025',
+        enabled: true,
+      );
+    });
+
+    testWidgets('without metadata, day text and activation are unchanged', (
+      tester,
+    ) async {
+      final first = DateTime(2025, 3);
+      final changes = <DateTime?>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadCalendar(
+            initialMonth: first,
+            showOutsideDays: false,
+            onChanged: changes.add,
+          ),
+        ),
+      );
+      expect(find.semantics.byLabel('1').evaluate(), hasLength(1));
+      final buttons = find.semantics
+          .byPredicate(
+            (node) => node.flagsCollection.isButton,
+          )
+          .evaluate();
+      expect(buttons, hasLength(33));
+      for (final node in buttons) {
+        expect(node.identifier, isEmpty);
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), isNull);
+      }
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      expect(changes, [first]);
+    });
+
     testWidgets('renders single variant correctly', (
       WidgetTester tester,
     ) async {
