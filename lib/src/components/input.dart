@@ -812,6 +812,8 @@ class ShadInputState extends State<ShadInput>
   final GlobalKey<EditableTextState> editableTextKey =
       GlobalKey<EditableTextState>();
 
+  // Preserve the field subtree when removing the selection gesture detector.
+  late final _fieldKey = GlobalKey();
   late final _selectionGestureDetectorBuilder =
       _InputSelectionGestureDetectorBuilder(state: this);
 
@@ -1133,12 +1135,35 @@ class ShadInputState extends State<ShadInput>
         theme.inputTheme.useBrowserContextMenu ??
         kIsWeb;
 
+    // The scroll view separates the editor's semantics from the decoration.
+    // Absorb below the identified editor, not above its hit box.
+    final absorbEditor = widget.identifier != null && !widget.enabled;
+    Widget absorb(Widget child) => widget.identifier == null
+        ? child
+        : AbsorbPointer(absorbing: absorbEditor, child: child);
+
+    Widget selection({required Widget child}) {
+      final field = widget.identifier == null
+          ? child
+          : ExcludeFocus(key: _fieldKey, excluding: absorbEditor, child: child);
+      if (absorbEditor) {
+        // Let the editor hit first, but still shield the rounded corners.
+        return Opacity(
+          opacity: theme.disabledOpacity,
+          child: Listener(behavior: HitTestBehavior.opaque, child: field),
+        );
+      }
+      return _selectionGestureDetectorBuilder.buildGestureDetector(
+        behavior: HitTestBehavior.translucent,
+        child: field,
+      );
+    }
+
     return ConstrainedBox(
       constraints: effectiveConstraints,
       child: ShadDisabled(
-        disabled: !widget.enabled,
-        child: _selectionGestureDetectorBuilder.buildGestureDetector(
-          behavior: HitTestBehavior.translucent,
+        disabled: !widget.enabled && !absorbEditor,
+        child: selection(
           child: ShadKeyboardToolbar(
             focusNode: effectiveFocusNode,
             toolbarBuilder: widget.keyboardToolbarBuilder,
@@ -1247,7 +1272,7 @@ class ShadInputState extends State<ShadInput>
                       identifier: widget.identifier,
                       label: widget.semanticLabel,
                       enabled: widget.enabled,
-                      child: rawEditableTextContent,
+                      child: absorb(rawEditableTextContent),
                     );
 
                     if (widget.onLineCountChange != null) {
@@ -1281,8 +1306,9 @@ class ShadInputState extends State<ShadInput>
                       child: BoxyColumn(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (widget.top != null) widget.top!,
+                          if (widget.top != null) absorb(widget.top!),
                           RawScrollbar(
+                            interactive: absorbEditor ? false : null,
                             thumbVisibility: isMultiline && isScrollable,
                             controller: effectiveScrollController,
                             padding: effectiveScrollbarPadding?.resolve(
@@ -1291,18 +1317,22 @@ class ShadInputState extends State<ShadInput>
                             child: SingleChildScrollView(
                               controller: effectiveScrollController,
                               padding: effectivePadding,
-                              physics: widget.scrollPhysics,
+                              physics: absorbEditor
+                                  ? const NeverScrollableScrollPhysics()
+                                  : widget.scrollPhysics,
                               child: Row(
                                 mainAxisAlignment: effectiveMainAxisAlignment,
                                 crossAxisAlignment: effectiveCrossAxisAlignment,
                                 children: [
-                                  if (widget.leading != null) widget.leading!,
+                                  if (widget.leading != null)
+                                    absorb(widget.leading!),
                                   Flexible(
                                     child: AbsorbPointer(
                                       // AbsorbPointer is needed when the input is
                                       // readOnly so the onTap callback is fired on
                                       // each part of the input
-                                      absorbing: widget.readOnly,
+                                      absorbing:
+                                          widget.readOnly && !absorbEditor,
                                       child: Padding(
                                         padding: effectiveInputPadding,
                                         child: Stack(
@@ -1317,7 +1347,9 @@ class ShadInputState extends State<ShadInput>
                                                   child: DefaultTextStyle(
                                                     style:
                                                         effectivePlaceholderStyle,
-                                                    child: widget.placeholder!,
+                                                    child: absorb(
+                                                      widget.placeholder!,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -1335,12 +1367,13 @@ class ShadInputState extends State<ShadInput>
                                       ),
                                     ),
                                   ),
-                                  if (widget.trailing != null) widget.trailing!,
+                                  if (widget.trailing != null)
+                                    absorb(widget.trailing!),
                                 ].separatedBy(SizedBox(width: effectiveGap)),
                               ),
                             ),
                           ),
-                          if (widget.bottom != null) widget.bottom!,
+                          if (widget.bottom != null) absorb(widget.bottom!),
                         ].separatedBy(SizedBox(height: effectiveVerticalGap)),
                       ),
                     );
