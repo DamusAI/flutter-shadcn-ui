@@ -357,6 +357,107 @@ void main() {
     });
   });
 
+  testWidgets('renders and clears validation errors for each editable', (
+    tester,
+  ) async {
+    final formKey = GlobalKey<ShadFormState>();
+    const titleId = 'form-title-editor';
+    const notesId = 'form-notes-editor';
+    const titleLabel = 'Title';
+    const notesLabel = 'Details';
+    const titleError = 'A title is required';
+    const notesError = 'Add some details';
+    const title = 'Draft';
+    const notes = 'Line one\nLine two';
+    final titleField = find.byType(ShadInputFormField);
+    final notesField = find.byType(ShadTextareaFormField);
+
+    Finder editableIn(Finder field) => find.descendant(
+      of: field,
+      matching: find.byType(EditableText),
+    );
+    Finder errorIn(Finder field, String message) => find.descendant(
+      of: field,
+      matching: find.text(message),
+    );
+
+    void checkEditable(Finder field, String id, String label, String value) {
+      final node = find.semantics
+          .byPredicate((node) => node.identifier == id)
+          .evaluate()
+          .single;
+      expect(node.isMergedIntoParent, isFalse);
+      expect(node, same(tester.getSemantics(editableIn(field))));
+      expect(node.label, label);
+      expect(node.value, value);
+      expect(node.flagsCollection.isTextField, isTrue);
+    }
+
+    await tester.pumpWidget(
+      createTestWidget(
+        ShadForm(
+          key: formKey,
+          child: Column(
+            children: [
+              ShadInputFormField(
+                id: 'draft.title',
+                identifier: titleId,
+                semanticLabel: titleLabel,
+                validator: (value) => value.isEmpty ? titleError : null,
+              ),
+              ShadTextareaFormField(
+                id: 'draft.notes',
+                identifier: notesId,
+                semanticLabel: notesLabel,
+                validator: (value) => value.isEmpty ? notesError : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final form = formKey.currentState!;
+    expect(find.text(titleError), findsNothing);
+    expect(find.text(notesError), findsNothing);
+    expect(form.validate(focusOnInvalid: false), isFalse);
+    await tester.pumpAndSettle();
+    expect(errorIn(titleField, titleError), findsOneWidget);
+    expect(errorIn(notesField, notesError), findsOneWidget);
+    expect(find.text(titleError), findsOneWidget);
+    expect(find.text(notesError), findsOneWidget);
+    checkEditable(titleField, titleId, titleLabel, '');
+    checkEditable(notesField, notesId, notesLabel, '');
+
+    await tester.tap(find.bySemanticsIdentifier(titleId));
+    await tester.pump();
+    final titleEditor = tester.widget<EditableText>(editableIn(titleField));
+    expect(titleEditor.focusNode.hasFocus, isTrue);
+    tester.testTextInput.enterText(title);
+    await tester.pumpAndSettle();
+    expect(find.text(titleError), findsNothing);
+    expect(errorIn(notesField, notesError), findsOneWidget);
+    checkEditable(titleField, titleId, titleLabel, title);
+    checkEditable(notesField, notesId, notesLabel, '');
+    expect(form.validate(focusOnInvalid: false), isFalse);
+
+    await tester.tap(find.bySemanticsIdentifier(notesId));
+    await tester.pump();
+    final notesEditor = tester.widget<EditableText>(editableIn(notesField));
+    expect(notesEditor.focusNode.hasFocus, isTrue);
+    tester.testTextInput.enterText(notes);
+    await tester.pumpAndSettle();
+    expect(form.validate(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text(titleError), findsNothing);
+    expect(find.text(notesError), findsNothing);
+    checkEditable(titleField, titleId, titleLabel, title);
+    checkEditable(notesField, notesId, notesLabel, notes);
+    expect(form.value, {
+      'draft': {'title': title, 'notes': notes},
+    });
+  });
+
   group('ShadForm - onChanged', () {
     testWidgets(
       'fires with new value already present in formKey.currentState!.value',
@@ -380,6 +481,9 @@ void main() {
 
         await tester.pumpAndSettle();
 
+        final node = tester.getSemantics(find.byType(EditableText));
+        expect(node.identifier, isEmpty);
+        expect(node.label, isEmpty);
         await tester.enterText(find.byType(ShadInput), 'hello');
         await tester.pumpAndSettle();
 

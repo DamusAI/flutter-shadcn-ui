@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -419,9 +421,23 @@ void main() {
 
     testWidgets('is not interactive without onPressed', (tester) async {
       await tester.pumpWidget(
-        createTestWidget(const ShadItem(title: Text('Title'))),
+        createTestWidget(
+          const ShadItem(
+            identifier: 'inert',
+            semanticLabel: 'Not an action',
+            enabled: false,
+            title: Text('Title'),
+          ),
+        ),
       );
 
+      expect(find.bySemanticsIdentifier('inert'), findsNothing);
+      expect(find.semantics.byLabel('Not an action').evaluate(), isEmpty);
+      final content = tester.getSemantics(find.text('Title'));
+      expect(
+        content.getSemanticsData().hasAction(SemanticsAction.tap),
+        isFalse,
+      );
       expect(
         find.descendant(
           of: find.byType(ShadItem),
@@ -1288,14 +1304,138 @@ void main() {
       );
 
       expect(buttonSemantics, findsOneWidget);
+      final node = tester.getSemantics(find.text('Title'));
+      expect(node.identifier, isEmpty);
       expect(
-        tester.getSemantics(find.text('Title')),
+        node,
         isSemantics(
           label: 'Title',
           hasTapAction: true,
           isFocusable: true,
         ),
       );
+    });
+
+    testWidgets('identifies the real row without merging its slots', (
+      tester,
+    ) async {
+      final presses = <String>[];
+      final rows = [
+        ShadItem(
+          identifier: 'primary',
+          semanticLabel: 'Open primary',
+          title: const Text('Primary caption'),
+          onPressed: () => presses.add('primary'),
+          actions: ShadItemActions(
+            children: [
+              ShadButton(
+                identifier: 'nested',
+                semanticLabel: 'Archive primary',
+                onPressed: () => presses.add('nested'),
+                child: const Text('Archive'),
+              ),
+            ],
+          ),
+        ),
+        ShadItem.outline(
+          identifier: 'outline',
+          semanticLabel: 'Open outline',
+          title: const Text('Outline caption'),
+          enabled: false,
+          onPressed: () => presses.add('outline'),
+        ),
+        ShadItem.muted(
+          identifier: 'muted',
+          semanticLabel: 'Open muted',
+          title: const Text('Muted caption'),
+          link: true,
+          onPressed: () => presses.add('muted'),
+        ),
+        ShadItem.raw(
+          variant: ShadItemVariant.primary,
+          identifier: 'raw',
+          semanticLabel: 'Open raw',
+          title: const Text('Raw caption'),
+          onPressed: () => presses.add('raw'),
+        ),
+      ];
+      await tester.pumpWidget(
+        createTestWidget(
+          Column(mainAxisSize: MainAxisSize.min, children: rows),
+        ),
+      );
+
+      SemanticsNode nodeFor(String id) {
+        final node = find.semantics
+            .byPredicate(
+              (node) => node.identifier == id,
+              describeMatch: (_) => 'Item target $id',
+            )
+            .evaluate()
+            .single;
+        expect(
+          tester.getSemantics(find.bySemanticsIdentifier(id)).id,
+          node.id,
+        );
+        return node;
+      }
+
+      for (final row in rows) {
+        final id = row.identifier!;
+        final node = nodeFor(id);
+        expect(node.label, row.semanticLabel);
+        expect(node.flagsCollection.isButton, !row.link);
+        expect(node.flagsCollection.isLink, row.link);
+        expect(node.flagsCollection.isEnabled.toBoolOrNull(), row.enabled);
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), isNull);
+        expect(node.flagsCollection.isToggled.toBoolOrNull(), isNull);
+        expect(node.value, isEmpty);
+        expect(
+          node.getSemanticsData().hasAction(SemanticsAction.tap),
+          row.enabled,
+        );
+        final receiver = find.bySemanticsIdentifier(id);
+        expect(tester.getRect(receiver), tester.getRect(find.byWidget(row)));
+        final hit = tester.hitTestOnBinding(tester.getCenter(receiver));
+        expect(
+          hit.path.map((entry) => entry.target),
+          contains(tester.renderObject(receiver)),
+        );
+        await tester.tap(receiver, warnIfMissed: row.enabled);
+        await tester.pump();
+      }
+      expect(presses, ['primary', 'muted', 'raw']);
+      expect(
+        find.semantics.byLabel('Primary caption').evaluate(),
+        hasLength(1),
+      );
+
+      presses.clear();
+      final child = nodeFor('nested');
+      expect(child.id, isNot(nodeFor('primary').id));
+      expect(child.label, 'Archive primary');
+      expect(child.flagsCollection.isButton, isTrue);
+      expect(child.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      final childTap = find.semantics
+          .descendant(
+            of: find.semantics.byPredicate((node) => node.id == child.id),
+            matching: find.semantics.byAction(SemanticsAction.tap),
+            matchRoot: true,
+          )
+          .evaluate()
+          .single;
+      final owner = tester.binding.renderViews.single.owner!.semanticsOwner!;
+      owner.performAction(childTap.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(presses, ['nested']);
+
+      await tester.tap(find.bySemanticsIdentifier('nested'));
+      await tester.pump();
+      expect(presses, ['nested', 'nested']);
+
+      owner.performAction(nodeFor('primary').id, SemanticsAction.tap);
+      await tester.pump();
+      expect(presses, ['nested', 'nested', 'primary']);
     });
 
     testWidgets('places the media at the end in RTL', (tester) async {

@@ -38,6 +38,11 @@ class ShadTableCell extends TableViewCell {
     this.height,
     this.padding,
     this.style,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
+    this.rowIdentifier,
+    this.rowSemanticLabel,
   }) : variant = ShadTableCellVariant.cell;
 
   /// Creates a [ShadTableCell] with the header variant.
@@ -50,6 +55,11 @@ class ShadTableCell extends TableViewCell {
     this.height,
     this.padding,
     this.style,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
+    this.rowIdentifier,
+    this.rowSemanticLabel,
   }) : variant = ShadTableCellVariant.header;
 
   /// Creates a [ShadTableCell] with the footer variant.
@@ -62,6 +72,11 @@ class ShadTableCell extends TableViewCell {
     this.height,
     this.padding,
     this.style,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
+    this.rowIdentifier,
+    this.rowSemanticLabel,
   }) : variant = ShadTableCellVariant.footer;
 
   /// Creates a [ShadTableCell] with a raw variant, allowing explicit variant
@@ -76,7 +91,30 @@ class ShadTableCell extends TableViewCell {
     this.height,
     this.padding,
     this.style,
+    this.identifier,
+    this.semanticLabel,
+    this.semanticValue,
+    this.rowIdentifier,
+    this.rowSemanticLabel,
   });
+
+  /// A stable, caller-supplied identifier for this cell's semantics node.
+  final String? identifier;
+
+  /// The explicit accessible label on the cell node, separate from its child.
+  final String? semanticLabel;
+
+  /// The explicit accessible value on the cell node, when applicable.
+  final String? semanticValue;
+
+  /// A stable identifier for the row, supplied on only one cell per row.
+  ///
+  /// The row node represents this anchor cell while it is in view, not the
+  /// whole row. Use a pinned column to keep the anchor in view horizontally.
+  final String? rowIdentifier;
+
+  /// The explicit accessible label on the row anchor node.
+  final String? rowSemanticLabel;
 
   /// {@template ShadTableCell.variant}
   /// The variant of the table cell, determining its styling.
@@ -136,17 +174,35 @@ class ShadTableCell extends TableViewCell {
                 .fallback(color: theme.colorScheme.foreground),
         };
 
-    return TableViewCell(
-      child: Container(
-        height: effectiveHeight,
-        alignment: effectiveAlignment,
-        padding: effectivePadding,
-        child: DefaultTextStyle(
-          style: textStyle,
-          child: child,
-        ),
+    Widget content = Container(
+      height: effectiveHeight,
+      alignment: effectiveAlignment,
+      padding: effectivePadding,
+      child: DefaultTextStyle(
+        style: textStyle,
+        child: child,
       ),
     );
+    if (identifier != null || semanticLabel != null || semanticValue != null) {
+      content = Semantics(
+        container: true,
+        explicitChildNodes: true,
+        identifier: identifier,
+        label: semanticLabel,
+        value: semanticValue,
+        child: content,
+      );
+    }
+    if (rowIdentifier != null || rowSemanticLabel != null) {
+      content = Semantics(
+        container: true,
+        explicitChildNodes: true,
+        identifier: rowIdentifier,
+        label: rowSemanticLabel,
+        child: content,
+      );
+    }
+    return TableViewCell(child: content);
   }
 }
 

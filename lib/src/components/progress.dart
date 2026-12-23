@@ -18,6 +18,7 @@ class ShadProgress extends StatefulWidget {
     this.color,
     this.valueColor,
     this.minHeight,
+    this.identifier,
     this.semanticsLabel,
     this.semanticsValue,
     this.borderRadius,
@@ -54,6 +55,9 @@ class ShadProgress extends StatefulWidget {
   /// Defaults to 16 if not specified.
   /// {@endtemplate}
   final double? minHeight;
+
+  /// An optional identifier for the progress bar's semantics node.
+  final String? identifier;
 
   /// {@template ShadProgress.semanticsLabel}
   /// The accessibility label for the progress bar.
@@ -178,6 +182,8 @@ class _ShadProgressState extends State<ShadProgress>
         BorderRadius.zero;
 
     return Semantics(
+      container: widget.identifier != null,
+      identifier: widget.identifier,
       label: widget.semanticsLabel,
       value: widget.semanticsValue,
       child: SizedBox(

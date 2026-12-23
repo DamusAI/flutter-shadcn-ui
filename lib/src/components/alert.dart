@@ -21,6 +21,8 @@ class ShadAlert extends StatelessWidget {
   /// Creates a primary variant alert widget.
   const ShadAlert({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.icon,
     this.title,
     this.description,
@@ -43,6 +45,8 @@ class ShadAlert extends StatelessWidget {
   /// warning messages.
   const ShadAlert.destructive({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.icon,
     this.title,
     this.description,
@@ -66,6 +70,8 @@ class ShadAlert extends StatelessWidget {
   const ShadAlert.raw({
     super.key,
     required this.variant,
+    this.identifier,
+    this.semanticLabel,
     this.icon,
     this.title,
     this.description,
@@ -83,6 +89,12 @@ class ShadAlert extends StatelessWidget {
     this.top,
     this.bottom,
   });
+
+  /// An optional identifier for the alert message's semantics node.
+  final String? identifier;
+
+  /// An accessible name for the alert message, separate from its text.
+  final String? semanticLabel;
 
   /// {@template ShadAlert.variant}
   /// The variant of the alert, either [ShadAlertVariant.primary] or
@@ -263,6 +275,20 @@ class ShadAlert extends StatelessWidget {
         effectiveAlertTheme.crossAxisAlignment ??
         CrossAxisAlignment.start;
 
+    final message = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (title != null)
+          DefaultTextStyle(style: effectiveTitleStyle, child: title!),
+        if (description != null)
+          DefaultTextStyle(
+            style: effectiveDescriptionStyle,
+            child: description!,
+          ),
+      ],
+    );
+
     return ShadDecorator(
       decoration: effectiveDecoration,
       child: Column(
@@ -278,22 +304,15 @@ class ShadAlert extends StatelessWidget {
               ?leading,
               ?effectiveIcon,
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null)
-                      DefaultTextStyle(
-                        style: effectiveTitleStyle,
-                        child: title!,
+                child: identifier == null && semanticLabel == null
+                    ? message
+                    : Semantics(
+                        container: true,
+                        explicitChildNodes: true,
+                        identifier: identifier,
+                        label: semanticLabel,
+                        child: message,
                       ),
-                    if (description != null)
-                      DefaultTextStyle(
-                        style: effectiveDescriptionStyle,
-                        child: description!,
-                      ),
-                  ],
-                ),
               ),
               ?trailing,
             ],

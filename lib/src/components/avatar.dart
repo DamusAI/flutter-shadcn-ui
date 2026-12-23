@@ -14,6 +14,8 @@ class ShadAvatar extends StatelessWidget {
   const ShadAvatar(
     this.src, {
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.placeholder,
     this.size,
     this.shape,
@@ -21,6 +23,12 @@ class ShadAvatar extends StatelessWidget {
     this.package,
     this.fit,
   });
+
+  /// An optional identifier for the avatar's semantics node.
+  final String? identifier;
+
+  /// An accessible name for the avatar, including when it shows a fallback.
+  final String? semanticLabel;
 
   /// {@template ShadAvatar.src}
   /// The source of the image to display, which can be a network URL, asset
@@ -101,7 +109,7 @@ class ShadAvatar extends StatelessWidget {
     final theme = ShadTheme.of(context);
     final size = effectiveSize(theme);
 
-    return Container(
+    final avatar = Container(
       width: size.width,
       height: size.height,
       clipBehavior: Clip.antiAlias,
@@ -121,6 +129,14 @@ class ShadAvatar extends StatelessWidget {
                   : null,
               fit: effectiveFit(theme),
             ),
+    );
+    if (identifier == null && semanticLabel == null) return avatar;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      identifier: identifier,
+      label: semanticLabel,
+      child: avatar,
     );
   }
 }

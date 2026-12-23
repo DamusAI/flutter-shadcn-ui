@@ -49,6 +49,12 @@ class ShadInputOTPFormField extends ShadFormBuilderField<String> {
 
     /// {@macro ShadInputOTP.keyboardType}
     TextInputType? keyboardType,
+
+    /// {@macro ShadInputOTP.identifier}
+    String? identifier,
+
+    /// {@macro ShadInputOTP.semanticLabel}
+    String? semanticLabel,
   }) : super(
          validator: validator == null
              ? null
@@ -67,6 +73,8 @@ class ShadInputOTPFormField extends ShadFormBuilderField<String> {
              jumpToNextWhenFilled: jumpToNextWhenFilled,
              onChanged: state.didChange,
              initialValue: state.initialValue,
+             identifier: identifier,
+             semanticLabel: semanticLabel,
              children: children,
            );
          },

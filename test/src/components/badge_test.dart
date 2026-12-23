@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +17,71 @@ void main() {
   }
 
   group('ShadBadge', () {
+    testWidgets('each passive variant has its own named status node', (
+      tester,
+    ) async {
+      const status = Text('Ready');
+      await tester.pumpWidget(
+        createTestWidget(
+          const Column(
+            children: [
+              ShadBadge(
+                identifier: 'primary-badge',
+                semanticLabel: 'Primary status',
+                child: status,
+              ),
+              ShadBadge.secondary(
+                identifier: 'secondary-badge',
+                semanticLabel: 'Secondary status',
+                child: status,
+              ),
+              ShadBadge.outline(
+                identifier: 'outline-badge',
+                semanticLabel: 'Outline status',
+                child: status,
+              ),
+              ShadBadge.destructive(
+                identifier: 'destructive-badge',
+                semanticLabel: 'Destructive status',
+                child: status,
+              ),
+              ShadBadge.raw(
+                variant: ShadBadgeVariant.secondary,
+                identifier: 'raw-badge',
+                semanticLabel: 'Raw status',
+                child: status,
+              ),
+              ShadBadge(child: Text('Legacy badge')),
+            ],
+          ),
+        ),
+      );
+
+      for (final (id, label) in const [
+        ('primary-badge', 'Primary status'),
+        ('secondary-badge', 'Secondary status'),
+        ('outline-badge', 'Outline status'),
+        ('destructive-badge', 'Destructive status'),
+        ('raw-badge', 'Raw status'),
+      ]) {
+        final node = find.semantics
+            .byPredicate((n) => n.identifier == id)
+            .evaluate()
+            .single;
+        expect(node.label, label);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+        expect(
+          find.descendant(
+            of: find.bySemanticsIdentifier(id),
+            matching: find.text('Ready'),
+          ),
+          findsOneWidget,
+        );
+      }
+      final legacy = find.semantics.byLabel('Legacy badge').evaluate().single;
+      expect(legacy.identifier, isEmpty);
+    });
+
     testWidgets('renders primary variant correctly', (
       WidgetTester tester,
     ) async {

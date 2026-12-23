@@ -13,6 +13,8 @@ class ShadCard extends StatelessWidget {
   /// Creates a card widget with optional content and styling.
   const ShadCard({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.title,
     this.description,
     this.child,
@@ -34,6 +36,12 @@ class ShadCard extends StatelessWidget {
     this.columnMainAxisSize,
     this.clipBehavior,
   });
+
+  /// An optional identifier for the card's semantics node.
+  final String? identifier;
+
+  /// An accessible name for the card, separate from its content and actions.
+  final String? semanticLabel;
 
   /// {@template ShadCard.title}
   /// The title widget displayed at the top of the card.
@@ -203,7 +211,7 @@ class ShadCard extends StatelessWidget {
     final effectiveClipBehavior =
         clipBehavior ?? theme.cardTheme.clipBehavior ?? Clip.antiAlias;
 
-    return Container(
+    final card = Container(
       width: width,
       height: height,
       padding: effectivePadding,
@@ -248,6 +256,14 @@ class ShadCard extends StatelessWidget {
           ?trailing,
         ],
       ),
+    );
+    if (identifier == null && semanticLabel == null) return card;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      identifier: identifier,
+      label: semanticLabel,
+      child: card,
     );
   }
 }

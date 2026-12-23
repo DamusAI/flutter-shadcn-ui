@@ -1,7 +1,9 @@
 import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shadcn_ui/src/components/separator.dart';
+import 'package:shadcn_ui/src/raw_components/focusable.dart';
 import 'package:shadcn_ui/src/theme/components/decorator.dart';
 import 'package:shadcn_ui/src/theme/theme.dart';
 import 'package:shadcn_ui/src/utils/border.dart';
@@ -359,6 +361,7 @@ class ShadResizablePanelGroup extends StatefulWidget {
     this.handleDecoration,
     this.handlePadding,
     this.handleSize,
+    this.keyboardDivider,
   });
 
   /// {@template ShadResizablePanelGroup.axis}
@@ -461,6 +464,17 @@ class ShadResizablePanelGroup extends StatefulWidget {
   /// The size of the resize handle icon.
   /// {@endtemplate}
   final double? handleSize;
+
+  /// Opts a divider into keyboard resizing and names it for accessibility.
+  /// The index is that of the preceding panel in [children]. Return null to
+  /// leave a divider pointer-only. Arrow keys request five percentage points
+  /// of movement along its axis, subject to constraints. The spoken value is
+  /// the preceding panel's share of the group. For identifiers or focus nodes,
+  /// use distinct ones per divider; the caller owns supplied nodes.
+  final ({String label, String? identifier, FocusNode? focusNode})? Function(
+    int index,
+  )?
+  keyboardDivider;
 
   @override
   ShadResizablePanelGroupState createState() => ShadResizablePanelGroupState();
@@ -581,23 +595,26 @@ class ShadResizablePanelGroupState extends State<ShadResizablePanelGroup> {
   void onHandleDragUpdate({
     required int index,
     required DragUpdateDetails details,
+  }) => _onHandleDragUpdate(
+    index: index,
+    details: details,
+    reversed: isHorizontal && Directionality.of(context) == TextDirection.rtl,
+  );
+
+  void _onHandleDragUpdate({
+    required int index,
+    required DragUpdateDetails details,
+    required bool reversed,
   }) {
     if (_initialLayout == null || _pointerDownPosition == null) return;
 
-    final rtl = Directionality.of(context) == TextDirection.rtl;
     final currentPosition = widget.axis == Axis.horizontal
         ? details.globalPosition.dx
         : details.globalPosition.dy;
-
-    var pixelDelta = (currentPosition - _pointerDownPosition!).asFixed(6);
-
-    // Invert the offset for RTL horizontal dragging
-    if (rtl && widget.axis == Axis.horizontal) {
-      pixelDelta = -pixelDelta;
-    }
-
-    // Convert pixel delta to percentage of total available width.
-    final delta = (pixelDelta / controller.totalAvailableWidth).asFixed(6);
+    final pixelDelta = (currentPosition - _pointerDownPosition!).asFixed(6);
+    final delta =
+        ((reversed ? -pixelDelta : pixelDelta) / controller.totalAvailableWidth)
+            .asFixed(6);
 
     final result = controller.resize(
       delta: delta,
@@ -625,6 +642,34 @@ class ShadResizablePanelGroupState extends State<ShadResizablePanelGroup> {
         };
         mouseCursorController.cursor = cursor;
     }
+  }
+
+  KeyEventResult _onDividerKeyEvent(
+    FocusNode node,
+    KeyEvent event, {
+    required int index,
+    required bool reversed,
+  }) {
+    if (!node.hasPrimaryFocus ||
+        (event is! KeyDownEvent && event is! KeyRepeatEvent)) {
+      return KeyEventResult.ignored;
+    }
+
+    final forward = isHorizontal
+        ? LogicalKeyboardKey.arrowRight
+        : LogicalKeyboardKey.arrowDown;
+    final backward = isHorizontal
+        ? LogicalKeyboardKey.arrowLeft
+        : LogicalKeyboardKey.arrowUp;
+    final key = event.logicalKey;
+    if (key != forward && key != backward) return KeyEventResult.ignored;
+
+    controller.resize(
+      delta: (key == forward) != reversed ? 0.05 : -0.05,
+      initialLayout: controller.panelsInfo.map((panel) => panel.size).toList(),
+      pivotIndices: [index, index + 1],
+    );
+    return KeyEventResult.handled;
   }
 
   void resetDefaultSizes(int leadingIndex, int trailingIndex) {
@@ -700,7 +745,16 @@ class ShadResizablePanelGroupState extends State<ShadResizablePanelGroup> {
             .map((e) => e.size)
             .toList();
 
-        final rtl = Directionality.of(context) == TextDirection.rtl;
+        final ambientDirection = Directionality.of(context);
+        final keyboardDivider = widget.keyboardDivider;
+        final dividerTextDirection = keyboardDivider == null
+            ? ambientDirection
+            : effectiveTextDirection ?? ambientDirection;
+        // Opted-in groups align their overlay and drag sign with the actual Flex.
+        final reversed = isHorizontal
+            ? dividerTextDirection == TextDirection.rtl
+            : keyboardDivider != null &&
+                  effectiveVerticalDirection == VerticalDirection.up;
 
         final divider = switch (widget.axis) {
           Axis.horizontal => ShadSeparator.vertical(
@@ -786,71 +840,104 @@ class ShadResizablePanelGroupState extends State<ShadResizablePanelGroup> {
                   ? effectiveDividerSize / 2
                   : effectiveHandleSize / 2;
 
+              final keyboard = keyboardDivider?.call(i);
+              final insetFromStart = reversed ? null : leadingPosition;
+              final insetFromEnd = reversed ? leadingPosition : null;
+              final spanWidth = isVertical && keyboardDivider != null;
+
+              void updateDrag(DragUpdateDetails details) {
+                if (keyboardDivider == null) {
+                  onHandleDragUpdate(index: i, details: details);
+                } else {
+                  _onHandleDragUpdate(
+                    details: details,
+                    index: i,
+                    reversed: reversed,
+                  );
+                }
+              }
+
+              final control = GestureDetector(
+                onDoubleTap:
+                    widget.onDividerDoubleTap ??
+                    () {
+                      if (!effectiveResetOnDoubleTap) return;
+                      resetDefaultSizes(i, i + 1);
+                    },
+                onHorizontalDragStart: isHorizontal
+                    ? (details) => onHandleDragStart(index: i, details: details)
+                    : null,
+                onHorizontalDragEnd: (_) =>
+                    isHorizontal ? onHandleDragEnd() : null,
+                onHorizontalDragCancel: () =>
+                    isHorizontal ? onHandleDragEnd() : null,
+                onHorizontalDragUpdate: isHorizontal ? updateDrag : null,
+                onVerticalDragStart: isVertical
+                    ? (details) => onHandleDragStart(index: i, details: details)
+                    : null,
+                onVerticalDragEnd: (_) => isVertical ? onHandleDragEnd() : null,
+                onVerticalDragCancel: () =>
+                    isVertical ? onHandleDragEnd() : null,
+                onVerticalDragUpdate: isVertical ? updateDrag : null,
+                child: MouseRegion(
+                  onEnter: (_) {
+                    final cursor = switch (widget.axis) {
+                      Axis.horizontal => SystemMouseCursors.resizeLeftRight,
+                      Axis.vertical => SystemMouseCursors.resizeUpDown,
+                    };
+
+                    mouseCursorController.cursor = cursor;
+                  },
+                  onExit: (details) async {
+                    if (dragging.value) return;
+                    mouseCursorController.cursor = MouseCursor.defer;
+                  },
+                  child: effectiveShowHandle
+                      ? Stack(
+                          alignment: AlignmentDirectional.center,
+                          children: [divider, handle],
+                        )
+                      : divider,
+                ),
+              );
               dividers.add(
                 Positioned(
-                  top: isHorizontal ? 0 : leadingPosition,
-                  left: isHorizontal && !rtl ? leadingPosition : null,
-                  right: isHorizontal && rtl ? leadingPosition : null,
-                  bottom: isHorizontal ? 0 : null,
-                  child: GestureDetector(
-                    onDoubleTap:
-                        widget.onDividerDoubleTap ??
-                        () {
-                          if (!effectiveResetOnDoubleTap) return;
-                          resetDefaultSizes(i, i + 1);
-                        },
-                    onHorizontalDragStart: isHorizontal
-                        ? (details) =>
-                              onHandleDragStart(index: i, details: details)
-                        : null,
-                    onHorizontalDragEnd: (_) =>
-                        isHorizontal ? onHandleDragEnd() : null,
-                    onHorizontalDragCancel: () =>
-                        isHorizontal ? onHandleDragEnd() : null,
-                    onHorizontalDragUpdate: (details) => isHorizontal
-                        ? onHandleDragUpdate(
-                            details: details,
+                  top: isHorizontal ? 0 : insetFromStart,
+                  left: isHorizontal ? insetFromStart : (spanWidth ? 0 : null),
+                  right: isHorizontal ? insetFromEnd : (spanWidth ? 0 : null),
+                  bottom: isHorizontal ? 0 : insetFromEnd,
+                  child: keyboard == null
+                      ? control
+                      : ShadFocusable(
+                          key: ValueKey(keyboard.focusNode),
+                          focusNode: keyboard.focusNode,
+                          includeSemantics: false,
+                          onKeyEvent: (node, event) => _onDividerKeyEvent(
+                            node,
+                            event,
                             index: i,
-                          )
-                        : null,
-                    onVerticalDragStart: isVertical
-                        ? (details) =>
-                              onHandleDragStart(index: i, details: details)
-                        : null,
-                    onVerticalDragEnd: (_) =>
-                        isVertical ? onHandleDragEnd() : null,
-                    onVerticalDragCancel: () =>
-                        isVertical ? onHandleDragEnd() : null,
-                    onVerticalDragUpdate: (details) => isVertical
-                        ? onHandleDragUpdate(
-                            details: details,
-                            index: i,
-                          )
-                        : null,
-                    child: MouseRegion(
-                      onEnter: (_) {
-                        final cursor = switch (widget.axis) {
-                          Axis.horizontal => SystemMouseCursors.resizeLeftRight,
-                          Axis.vertical => SystemMouseCursors.resizeUpDown,
-                        };
-
-                        mouseCursorController.cursor = cursor;
-                      },
-                      onExit: (details) async {
-                        if (dragging.value) return;
-                        mouseCursorController.cursor = MouseCursor.defer;
-                      },
-                      child: effectiveShowHandle
-                          ? Stack(
-                              alignment: AlignmentDirectional.center,
-                              children: [
-                                divider,
-                                handle,
-                              ],
-                            )
-                          : divider,
-                    ),
-                  ),
+                            reversed: reversed,
+                          ),
+                          builder: (context, focused, child) => Semantics(
+                            container: true,
+                            identifier: keyboard.identifier,
+                            label: keyboard.label,
+                            value:
+                                '${(effectivesSizes[i] * 100).toStringAsFixed(1)}%',
+                            focusable: true,
+                            focused: focused,
+                            child: DecoratedBox(
+                              position: DecorationPosition.foreground,
+                              decoration: BoxDecoration(
+                                border: focused
+                                    ? Border.all(color: theme.colorScheme.ring)
+                                    : null,
+                              ),
+                              child: child,
+                            ),
+                          ),
+                          child: control,
+                        ),
                 ),
               );
             }

@@ -32,6 +32,8 @@ class ShadInputOTP extends StatefulWidget {
     this.inputFormatters,
     this.keyboardType,
     this.initialValue,
+    this.identifier,
+    this.semanticLabel,
   });
 
   /// {@template ShadInputOTP.maxLength}
@@ -81,6 +83,17 @@ class ShadInputOTP extends StatefulWidget {
   /// The initial value of the OTP, to skip one slot pass an empty space
   /// {@endtemplate}
   final String? initialValue;
+
+  /// {@template ShadInputOTP.identifier}
+  /// Identifies the whole input, not individual slots. This exposes the current
+  /// value in semantics; set it only for synthetic inputs, never real codes.
+  /// {@endtemplate}
+  final String? identifier;
+
+  /// {@template ShadInputOTP.semanticLabel}
+  /// The accessible label for the whole input. Supply it with [identifier].
+  /// {@endtemplate}
+  final String? semanticLabel;
 
   @override
   State<ShadInputOTP> createState() => ShadInputOTPState();
@@ -211,14 +224,30 @@ class ShadInputOTPState extends State<ShadInputOTP> {
   @override
   Widget build(BuildContext context) {
     final effectiveGap = widget.gap ?? 8;
+    final input = ShadDisabled(
+      disabled: !widget.enabled,
+      child: Row(
+        textDirection: TextDirection.ltr,
+        mainAxisSize: MainAxisSize.min,
+        children: widget.children.separatedBy(SizedBox(width: effectiveGap)),
+      ),
+    );
+    final identifier = widget.identifier;
+    final label = widget.semanticLabel;
+    final hasMetadata = identifier != null || label != null;
     return ShadProvider(
       data: this,
-      child: ShadDisabled(
-        disabled: !widget.enabled,
-        child: Row(
-          textDirection: TextDirection.ltr,
-          mainAxisSize: MainAxisSize.min,
-          children: widget.children.separatedBy(SizedBox(width: effectiveGap)),
+      child: ValueListenableBuilder<String>(
+        valueListenable: result,
+        child: input,
+        builder: (context, value, child) => Semantics(
+          container: hasMetadata,
+          explicitChildNodes: hasMetadata,
+          identifier: identifier,
+          label: label,
+          value: identifier == null ? null : value,
+          enabled: hasMetadata ? widget.enabled : null,
+          child: child,
         ),
       ),
       notifyUpdate: (_) => true,

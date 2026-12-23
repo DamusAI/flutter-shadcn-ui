@@ -1,8 +1,11 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
 import 'package:shadcn_ui/src/components/alert.dart';
+import 'package:shadcn_ui/src/components/button.dart';
 
 void main() {
   Widget createTestWidget(Widget child) {
@@ -14,6 +17,96 @@ void main() {
   }
 
   group('ShadAlert', () {
+    testWidgets('identifies each message without taking its slot action', (
+      tester,
+    ) async {
+      const title = Text('Service interruption');
+      const description = Text('Try again later');
+      var presses = 0;
+      await tester.pumpWidget(
+        createTestWidget(
+          Column(
+            children: [
+              const ShadAlert(
+                identifier: 'primary-alert',
+                semanticLabel: 'Notice',
+                title: title,
+                description: description,
+              ),
+              const ShadAlert.destructive(
+                identifier: 'destructive-alert',
+                semanticLabel: 'Warning',
+                title: title,
+                description: description,
+              ),
+              ShadAlert.raw(
+                variant: ShadAlertVariant.primary,
+                identifier: 'raw-alert',
+                semanticLabel: 'Update',
+                title: title,
+                description: description,
+                trailing: ShadButton(
+                  identifier: 'alert-dismiss',
+                  semanticLabel: 'Dismiss notice',
+                  onPressed: () => presses++,
+                  child: const Text('Dismiss'),
+                ),
+              ),
+              const ShadAlert(title: Text('Legacy notice')),
+            ],
+          ),
+        ),
+      );
+
+      for (final (id, label) in const [
+        ('primary-alert', 'Notice'),
+        ('destructive-alert', 'Warning'),
+        ('raw-alert', 'Update'),
+      ]) {
+        final node = find.semantics
+            .byPredicate((n) => n.identifier == id)
+            .evaluate()
+            .single;
+        expect(node.label, label);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+        final message = find.bySemanticsIdentifier(id);
+        for (final text in [title.data!, description.data!]) {
+          expect(
+            find.descendant(of: message, matching: find.text(text)),
+            findsOneWidget,
+          );
+        }
+      }
+      final legacy = find.semantics.byLabel('Legacy notice').evaluate().single;
+      expect(legacy.identifier, isEmpty);
+      final button = find.semantics.byPredicate(
+        (n) => n.identifier == 'alert-dismiss',
+      );
+      final action = button.evaluate().single;
+      expect(action.label, 'Dismiss notice');
+      expect(action.flagsCollection.isButton, isTrue);
+      expect(action.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      expect(
+        find.semantics
+            .descendant(
+              of: button,
+              matching: find.semantics.byAction(SemanticsAction.tap),
+              matchRoot: true,
+            )
+            .evaluate(),
+        hasLength(1),
+      );
+      expect(
+        find.descendant(
+          of: find.bySemanticsIdentifier('raw-alert'),
+          matching: find.bySemanticsIdentifier('alert-dismiss'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.bySemanticsIdentifier('alert-dismiss'));
+      expect(presses, 1);
+    });
+
     testWidgets('renders primary variant correctly', (
       WidgetTester tester,
     ) async {

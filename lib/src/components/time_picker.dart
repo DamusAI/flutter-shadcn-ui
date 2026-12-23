@@ -235,6 +235,12 @@ class ShadTimePicker extends StatefulWidget {
   /// Creates a [ShadTimePicker] with the primary variant (24-hour format).
   const ShadTimePicker({
     super.key,
+    this.hourIdentifier,
+    this.hourSemanticLabel,
+    this.minuteIdentifier,
+    this.minuteSemanticLabel,
+    this.secondIdentifier,
+    this.secondSemanticLabel,
     this.axis,
     this.spacing,
     this.runSpacing,
@@ -274,6 +280,8 @@ class ShadTimePicker extends StatefulWidget {
   }) : variant = ShadTimePickerVariant.primary,
        initialDayPeriod = null,
        periodLabel = null,
+       periodIdentifier = null,
+       periodSemanticLabel = null,
        periodPlaceholder = null,
        periodHeight = null,
        periodDecoration = null,
@@ -286,6 +294,14 @@ class ShadTimePicker extends StatefulWidget {
   /// Creates a [ShadTimePicker] with the period variant (12-hour format with AM/PM).
   const ShadTimePicker.period({
     super.key,
+    this.hourIdentifier,
+    this.hourSemanticLabel,
+    this.minuteIdentifier,
+    this.minuteSemanticLabel,
+    this.secondIdentifier,
+    this.secondSemanticLabel,
+    this.periodIdentifier,
+    this.periodSemanticLabel,
     this.axis,
     this.spacing,
     this.runSpacing,
@@ -339,6 +355,14 @@ class ShadTimePicker extends StatefulWidget {
   const ShadTimePicker.raw({
     super.key,
     required this.variant,
+    this.hourIdentifier,
+    this.hourSemanticLabel,
+    this.minuteIdentifier,
+    this.minuteSemanticLabel,
+    this.secondIdentifier,
+    this.secondSemanticLabel,
+    this.periodIdentifier,
+    this.periodSemanticLabel,
     this.axis,
     this.spacing,
     this.runSpacing,
@@ -416,6 +440,31 @@ class ShadTimePicker extends StatefulWidget {
   /// The initial time to show in the picker, defaults to null.
   /// {@endtemplate}
   final ShadTimeOfDay? initialValue;
+
+  /// The optional semantics identifier of the hour input.
+  final String? hourIdentifier;
+
+  /// An accessible label for the hour input.
+  final String? hourSemanticLabel;
+
+  /// The optional semantics identifier of the minute input.
+  final String? minuteIdentifier;
+
+  /// An accessible label for the minute input.
+  final String? minuteSemanticLabel;
+
+  /// The optional semantics identifier of the second input.
+  final String? secondIdentifier;
+
+  /// An accessible label for the second input.
+  final String? secondSemanticLabel;
+
+  /// The optional semantics identifier of the period selector.
+  /// Its AM and PM options use the same identifier with `-am` and `-pm`.
+  final String? periodIdentifier;
+
+  /// An accessible label for the period selector.
+  final String? periodSemanticLabel;
 
   /// {@template ShadTimePicker.hourLabel}
   /// The widget to display as the label for the hour field.
@@ -847,6 +896,10 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
         (theme.timePickerTheme.periodDecoration ?? const ShadDecoration())
             .merge(widget.periodDecoration);
 
+    final periodIdentifier = widget.periodIdentifier;
+    final hasPeriodSemantics =
+        periodIdentifier != null || widget.periodSemanticLabel != null;
+
     return Wrap(
       direction: effectiveAxis,
       spacing: effectiveSpacing,
@@ -860,6 +913,8 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
         if (widget.showHours ?? true)
           ShadTimePickerField(
             focusNode: focusNodes[0],
+            identifier: widget.hourIdentifier,
+            semanticLabel: widget.hourSemanticLabel,
             label: effectiveHourLabel,
             controller: hourController,
             gap: effectiveGap,
@@ -883,6 +938,8 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
         if (widget.showMinutes ?? true)
           ShadTimePickerField(
             focusNode: focusNodes[1],
+            identifier: widget.minuteIdentifier,
+            semanticLabel: widget.minuteSemanticLabel,
             label: effectiveMinuteLabel,
             controller: minuteController,
             placeholder: effectiveMinutePlaceholder,
@@ -906,6 +963,8 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
         if (widget.showSeconds ?? true)
           ShadTimePickerField(
             focusNode: focusNodes[2],
+            identifier: widget.secondIdentifier,
+            semanticLabel: widget.secondSemanticLabel,
             label: effectiveSecondLabel,
             controller: secondController,
             gap: effectiveGap,
@@ -940,7 +999,14 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
               SizedBox(height: effectiveGap),
               SizedBox(
                 height: effectivePeriodHeight,
-                child: ShadSelect(
+                child: ShadSelect<ShadDayPeriod>(
+                  identifier: periodIdentifier,
+                  semanticLabel: widget.periodSemanticLabel,
+                  semanticValueBuilder: hasPeriodSemantics
+                      ? (selection) => selection.isEmpty
+                            ? ''
+                            : selection.single.name.toUpperCase()
+                      : null,
                   focusNode: periodFocusNode,
                   minWidth: effectivePeriodMinWidth,
                   placeholder: effectivePeriodPlaceholder,
@@ -951,6 +1017,12 @@ class _ShadTimePickerState extends State<ShadTimePicker> {
                       .map(
                         (v) => ShadOption(
                           value: v,
+                          identifier: periodIdentifier == null
+                              ? null
+                              : '$periodIdentifier-${v.name}',
+                          semanticLabel: periodIdentifier == null
+                              ? null
+                              : v.name.toUpperCase(),
                           child: Text(v.name.toUpperCase()),
                         ),
                       )
@@ -979,6 +1051,8 @@ class ShadTimePickerField extends StatefulWidget {
   /// {@macro ShadTimePickerField}
   const ShadTimePickerField({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.label,
     this.placeholder,
     this.controller,
@@ -993,6 +1067,12 @@ class ShadTimePickerField extends StatefulWidget {
     this.enabled = true,
     this.keyboardToolbarBuilder,
   });
+
+  /// {@macro ShadInput.identifier}
+  final String? identifier;
+
+  /// {@macro ShadInput.semanticLabel}
+  final String? semanticLabel;
 
   /// {@template ShadTimePickerField.label}
   /// The label widget to display above the input field.
@@ -1154,6 +1234,8 @@ class _ShadTimePickerFieldState extends State<ShadTimePickerField> {
         SizedBox(
           width: effectiveWidth,
           child: ShadInput(
+            identifier: widget.identifier,
+            semanticLabel: widget.semanticLabel,
             enabled: widget.enabled,
             focusNode: widget.focusNode,
             style: effectiveStyle,

@@ -43,6 +43,8 @@ class ShadItem extends StatefulWidget {
   /// {@macro ShadItem}
   const ShadItem({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.header,
     this.media,
     this.title,
@@ -75,6 +77,8 @@ class ShadItem extends StatefulWidget {
   /// {@macro ShadItem}
   const ShadItem.outline({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.header,
     this.media,
     this.title,
@@ -107,6 +111,8 @@ class ShadItem extends StatefulWidget {
   /// {@macro ShadItem}
   const ShadItem.muted({
     super.key,
+    this.identifier,
+    this.semanticLabel,
     this.header,
     this.media,
     this.title,
@@ -140,6 +146,8 @@ class ShadItem extends StatefulWidget {
   const ShadItem.raw({
     super.key,
     required this.variant,
+    this.identifier,
+    this.semanticLabel,
     this.header,
     this.media,
     this.title,
@@ -173,6 +181,14 @@ class ShadItem extends StatefulWidget {
   /// The variant of the item, defaults to [ShadItemVariant.primary].
   /// {@endtemplate}
   final ShadItemVariant variant;
+
+  /// An optional identifier for the row's semantics node when [onPressed] is
+  /// not null.
+  final String? identifier;
+
+  /// An optional accessible name for the row when [onPressed] is not null.
+  /// Content and independent actions keep their own semantics.
+  final String? semanticLabel;
 
   /// {@template ShadItem.header}
   /// The widget displayed above the item content, spanning the full width
@@ -506,6 +522,8 @@ class _ShadItemState extends State<ShadItem> {
       );
     }
 
+    final hasLabel = widget.semanticLabel != null;
+    final hasMetadata = widget.identifier != null || hasLabel;
     return ValueListenableBuilder(
       valueListenable: statesController,
       builder: (context, states, child) {
@@ -515,13 +533,20 @@ class _ShadItemState extends State<ShadItem> {
 
         return Semantics(
           container: true,
+          // Keep the explicit row name separate without hiding any slot nodes.
+          explicitChildNodes: hasLabel,
+          identifier: widget.identifier,
+          label: widget.semanticLabel,
           button: !widget.link,
           link: widget.link,
           focusable: enabled,
+          focused: hasLabel ? focusNode.hasPrimaryFocus : null,
           enabled: enabled,
+          onTap: hasMetadata && enabled ? onPressed : null,
           child: ShadDisabled(
             disabled: !enabled,
             child: ShadFocusable(
+              includeSemantics: !hasLabel,
               canRequestFocus: enabled,
               descendantsAreFocusable: enabled,
               autofocus: widget.autofocus,
@@ -542,6 +567,7 @@ class _ShadItemState extends State<ShadItem> {
         );
       },
       child: ShadGestureDetector(
+        excludeFromSemantics: hasMetadata,
         behavior: HitTestBehavior.opaque,
         cursor: widget.cursor ?? itemTheme.cursor ?? SystemMouseCursors.click,
         onHoverChange: (value) {

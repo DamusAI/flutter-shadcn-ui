@@ -26,6 +26,8 @@ class ShadBadge extends StatefulWidget {
   const ShadBadge({
     super.key,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.shape,
     this.backgroundColor,
     this.hoverBackgroundColor,
@@ -40,6 +42,8 @@ class ShadBadge extends StatefulWidget {
   const ShadBadge.secondary({
     super.key,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.shape,
     this.backgroundColor,
     this.hoverBackgroundColor,
@@ -54,6 +58,8 @@ class ShadBadge extends StatefulWidget {
   const ShadBadge.outline({
     super.key,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.shape,
     this.backgroundColor,
     this.hoverBackgroundColor,
@@ -68,6 +74,8 @@ class ShadBadge extends StatefulWidget {
   const ShadBadge.destructive({
     super.key,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.shape,
     this.backgroundColor,
     this.hoverBackgroundColor,
@@ -83,6 +91,8 @@ class ShadBadge extends StatefulWidget {
     super.key,
     required this.variant,
     required this.child,
+    this.identifier,
+    this.semanticLabel,
     this.shape,
     this.backgroundColor,
     this.hoverBackgroundColor,
@@ -91,6 +101,12 @@ class ShadBadge extends StatefulWidget {
     this.onPressed,
     this.cursor,
   });
+
+  /// An optional identifier for the badge's semantics node.
+  final String? identifier;
+
+  /// An accessible name for the badge, separate from its child content.
+  final String? semanticLabel;
 
   /// {@template ShadBadge.variant}
   /// The variant of the badge, one of [ShadBadgeVariant] options (primary,
@@ -212,6 +228,9 @@ class _ShadBadgeState extends State<ShadBadge> {
 
     Widget badge = Semantics(
       container: true,
+      explicitChildNodes: widget.semanticLabel != null,
+      identifier: widget.identifier,
+      label: widget.semanticLabel,
       child: MouseRegion(
         cursor: cursor(theme),
         onEnter: (_) {

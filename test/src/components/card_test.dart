@@ -1,6 +1,9 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shadcn_ui/src/app.dart';
+import 'package:shadcn_ui/src/components/button.dart';
 import 'package:shadcn_ui/src/components/card.dart'; // Adjust import path based on your project structure
 import 'package:shadcn_ui/src/theme/theme.dart';
 
@@ -15,6 +18,67 @@ void main() {
   }
 
   group('ShadCard', () {
+    testWidgets('names the card and keeps its inner button independent', (
+      tester,
+    ) async {
+      var presses = 0;
+      await tester.pumpWidget(
+        createTestWidget(
+          Column(
+            children: [
+              ShadCard(
+                identifier: 'summary-card',
+                semanticLabel: 'Order summary',
+                title: const Text('Order details'),
+                footer: ShadButton(
+                  identifier: 'summary-action',
+                  semanticLabel: 'Open order',
+                  onPressed: () => presses++,
+                  child: const Text('Open'),
+                ),
+              ),
+              const ShadCard(title: Text('Legacy card')),
+            ],
+          ),
+        ),
+      );
+
+      final card = find.semantics
+          .byPredicate((n) => n.identifier == 'summary-card')
+          .evaluate()
+          .single;
+      expect(card.label, 'Order summary');
+      expect(card.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+      expect(
+        find.descendant(
+          of: find.bySemanticsIdentifier('summary-card'),
+          matching: find.text('Order details'),
+        ),
+        findsOneWidget,
+      );
+      final button = find.semantics.byPredicate(
+        (n) => n.identifier == 'summary-action',
+      );
+      final action = button.evaluate().single;
+      expect(action.label, 'Open order');
+      expect(action.flagsCollection.isButton, isTrue);
+      expect(action.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      expect(
+        find.semantics
+            .descendant(
+              of: button,
+              matching: find.semantics.byAction(SemanticsAction.tap),
+              matchRoot: true,
+            )
+            .evaluate(),
+        hasLength(1),
+      );
+      final legacy = find.semantics.byLabel('Legacy card').evaluate().single;
+      expect(legacy.identifier, isEmpty);
+      await tester.tap(find.bySemanticsIdentifier('summary-action'));
+      expect(presses, 1);
+    });
+
     testWidgets('renders basic content correctly', (WidgetTester tester) async {
       await tester.pumpWidget(
         createTestWidget(
