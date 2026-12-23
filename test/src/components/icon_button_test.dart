@@ -13,7 +13,7 @@ void main() {
   }
 
   group('ShadIconButton', () {
-    testWidgets('all constructors label the delegated button receiver', (
+    testWidgets('all constructors forward metadata to the live button node', (
       tester,
     ) async {
       final presses = <String>[];
@@ -23,6 +23,7 @@ void main() {
             ShadIconButton Function({
               required String identifier,
               required String semanticLabel,
+              required String semanticValue,
               required VoidCallback onPressed,
               required Widget icon,
             })
@@ -42,6 +43,7 @@ void main() {
                 entry.value(
                   identifier: entry.key,
                   semanticLabel: 'Add item',
+                  semanticValue: 'Quantity for ${entry.key}',
                   icon: icon,
                   onPressed: () => presses.add(entry.key),
                 ),
@@ -49,22 +51,30 @@ void main() {
                 variant: ShadButtonVariant.primary,
                 identifier: 'raw',
                 semanticLabel: 'Add item',
+                semanticValue: 'Quantity for raw',
                 icon: icon,
                 onPressed: () => presses.add('raw'),
               ),
               ShadIconButton.outline(
                 identifier: 'disabled',
                 semanticLabel: 'Add item',
+                semanticValue: 'Quantity for disabled',
                 icon: icon,
                 enabled: false,
                 onPressed: () => presses.add('disabled'),
+              ),
+              ShadIconButton.outline(
+                identifier: 'no-value',
+                semanticLabel: 'Add item',
+                icon: icon,
+                onPressed: () => presses.add('no-value'),
               ),
             ],
           ),
         ),
       );
 
-      for (final id in [...constructors.keys, 'raw', 'disabled']) {
+      for (final id in [...constructors.keys, 'raw', 'disabled', 'no-value']) {
         final button = find.semantics.byPredicate(
           (node) => node.identifier == id,
         );
@@ -72,6 +82,7 @@ void main() {
         final receiver = find.bySemanticsIdentifier(id);
         expect(tester.getSemantics(receiver), same(node));
         expect(node.label, 'Add item');
+        expect(node.value, id == 'no-value' ? '' : 'Quantity for $id');
         expect(node.flagsCollection.isButton, isTrue);
         expect(node.flagsCollection.isEnabled.toBoolOrNull(), id != 'disabled');
         expect(
@@ -87,8 +98,30 @@ void main() {
         expect(node.rect.size, tester.getSize(receiver));
         await tester.tap(receiver);
       }
-      expect(presses, [...constructors.keys, 'raw']);
+      expect(presses, [...constructors.keys, 'raw', 'no-value']);
       expect(find.semantics.byLabel('Decorative plus').evaluate(), isEmpty);
+    });
+
+    testWidgets('enabled does not supply a missing onPressed', (tester) async {
+      var tapUps = 0;
+      await tester.pumpWidget(
+        createTestWidget(
+          ShadIconButton(
+            identifier: 'no-callback',
+            icon: const Icon(Icons.add),
+            onTapUp: (_) => tapUps++,
+          ),
+        ),
+      );
+      final receiver = find.bySemanticsIdentifier('no-callback');
+      final node = tester.getSemantics(receiver);
+      expect(node.flagsCollection.isEnabled.toBoolOrNull(), isTrue);
+      expect(
+        tester.widget<ShadButton>(find.byType(ShadButton)).onPressed,
+        isNull,
+      );
+      await tester.tap(receiver);
+      expect(tapUps, 1);
     });
 
     testWidgets('without metadata, the icon supplies its accessible name', (
@@ -106,7 +139,9 @@ void main() {
       final button = find.semantics.byPredicate(
         (node) => node.flagsCollection.isButton,
       );
-      expect(button.evaluate().single.identifier, isEmpty);
+      final node = button.evaluate().single;
+      expect(node.identifier, isEmpty);
+      expect(node.value, isEmpty);
       expect(find.semantics.byLabel('Add item').evaluate(), hasLength(1));
       await tester.tap(find.byType(ShadIconButton));
       expect(pressed, isTrue);

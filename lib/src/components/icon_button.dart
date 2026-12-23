@@ -23,6 +23,7 @@ class ShadIconButton extends StatelessWidget {
     super.key,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -71,6 +72,7 @@ class ShadIconButton extends StatelessWidget {
     required this.variant,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -121,6 +123,7 @@ class ShadIconButton extends StatelessWidget {
     super.key,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -168,6 +171,7 @@ class ShadIconButton extends StatelessWidget {
     super.key,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -215,6 +219,7 @@ class ShadIconButton extends StatelessWidget {
     super.key,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -262,6 +267,7 @@ class ShadIconButton extends StatelessWidget {
     super.key,
     this.identifier,
     this.semanticLabel,
+    this.semanticValue,
     required this.icon,
     this.iconSize,
     this.onPressed,
@@ -311,6 +317,9 @@ class ShadIconButton extends StatelessWidget {
 
   /// An optional accessible label that replaces the icon's semantics.
   final String? semanticLabel;
+
+  /// An optional accessible value for the delegated button.
+  final String? semanticValue;
 
   /// {@macro ShadButton.onPressed}
   final VoidCallback? onPressed;
@@ -466,6 +475,7 @@ class ShadIconButton extends StatelessWidget {
         variant: variant,
         identifier: identifier,
         semanticLabel: semanticLabel,
+        semanticValue: semanticValue,
         width: effectiveWidth,
         height: effectiveHeight,
         padding: effectivePadding,
